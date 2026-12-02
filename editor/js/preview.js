@@ -1,5 +1,5 @@
 /**
- * FMV Studio — Preview
+ * Kinoautomat — Preview
  *
  * Runs the real runtime player (runtime/preview.html) in an iframe and
  * keeps it in step with the store, so what you see while editing is
@@ -11,7 +11,7 @@ window.Studio = window.Studio || {};
 window.Studio.preview = (() => {
 
   const store = () => window.Studio.store;
-  const MUTE_KEY = 'fmv-studio.previewMuted';
+  const MUTE_KEY = 'kinoautomat.previewMuted';
 
   let frame, wrap, muteBtn;
   let ready = false;

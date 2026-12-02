@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FMV Studio game</title>
+<title>Kinoautomat game</title>
 <link rel="stylesheet" href="player.css">
 <style>
   html, body { margin: 0; height: 100%; background: #000; }
@@ -17,7 +17,7 @@
 <script>
   // window.fmvDesktop only exists when the game runs as a desktop app (see desktop/preload.js)
   var desktop = window.fmvDesktop || null;
-  document.title = window.FMV_GAME.title || 'FMV Studio game';
+  document.title = window.FMV_GAME.title || 'Kinoautomat game';
   var player = FMVPlayer.mount(document.getElementById('game'), window.FMV_GAME, {
     baseUrl: '',
     saves: true,     // remember where the player got to

@@ -1,7 +1,7 @@
 {
-  "name": "fmv-studio",
+  "name": "kinoautomat",
   "version": "0.1.5",
-  "description": "A visual editor for making full-motion-video adventure games",
+  "description": "Kinoautomat: an interactive film tool for iDocs, interactive films and FMV games",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -22,8 +22,8 @@
     "electron-builder": "^26.15.2"
   },
   "build": {
-    "appId": "com.fmvstudio.app",
-    "productName": "FMV Studio",
+    "appId": "com.kinoautomat.app",
+    "productName": "Kinoautomat",
     "directories": {
       "output": "dist",
       "buildResources": "build"

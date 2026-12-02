@@ -1,5 +1,5 @@
 /**
- * FMV Studio — Electron Main Process
+ * Kinoautomat — Electron Main Process
  *
  * The Node.js side of the app: creates the window and does everything
  * that needs the OS (project folders, copying media, exporting games).
@@ -21,11 +21,12 @@ const { promisify } = require('util');
 const run = promisify(execFile);
 
 const PROJECT_FILE = 'game.json';
+const PROJECT_FORMATS = ['kinoautomat', 'fmv-studio'];   // 'fmv-studio' is from before the rename to Kinoautomat
 const MEDIA_DIR    = 'media';
 const RUNTIME_DIR  = path.join(__dirname, 'runtime').replace('app.asar', 'app.asar.unpacked');
 const DESKTOP_DIR  = path.join(__dirname, 'desktop');   // the shell a desktop game runs in
 
-// Names for the computer FMV Studio is running on, used in menus and export folders
+// Names for the computer Kinoautomat is running on, used in menus and export folders
 const OS = {
   win32:  { name: 'Windows', files: 'Explorer' },
   darwin: { name: 'Mac',     files: 'Finder' },
@@ -130,6 +131,11 @@ async function openDialog(options) {
 const recentsFile = () => path.join(app.getPath('userData'), 'recents.json');
 
 async function getRecents() {
+  // The app was called FMV Studio before, so its settings lived in a folder of that name. Carry the list over once.
+  const oldFile = path.join(app.getPath('appData'), 'FMV Studio', 'recents.json');
+  if (!fs.existsSync(recentsFile()) && fs.existsSync(oldFile)) {
+    try { await fsp.copyFile(oldFile, recentsFile()); } catch (e) { /* start with an empty list */ }
+  }
   try {
     const list = JSON.parse(await fsp.readFile(recentsFile(), 'utf8'));
     return list.filter(r => fs.existsSync(path.join(r.dir, PROJECT_FILE)));
@@ -156,7 +162,7 @@ function safeName(name) {
 async function readProject(dir) {
   dir = path.resolve(dir);
   const game = JSON.parse(await fsp.readFile(path.join(dir, PROJECT_FILE), 'utf8'));
-  if (game.format !== 'fmv-studio') throw new Error('That file isn’t an FMV Studio project.');
+  if (!PROJECT_FORMATS.includes(game.format)) throw new Error('That file isn’t an Kinoautomat project.');
   await addRecent(dir, game.title || path.basename(dir));
   return { dir, baseUrl: baseUrl(dir), game };
 }
@@ -188,7 +194,7 @@ ipcMain.handle('project:open', async (_e, dir) => {
   if (!dir) {
     const pick = await openDialog({
       title: 'Open a project — choose its game.json',
-      filters: [{ name: 'FMV Studio project (game.json)', extensions: ['json'] }],
+      filters: [{ name: 'Kinoautomat project (game.json)', extensions: ['json'] }],
       properties: ['openFile'],
     });
     if (pick.canceled) return null;
@@ -294,9 +300,9 @@ function usedMedia(game) {
   return [...files];
 }
 
-/** Ask where to put an export. (Smoke tests set FMV_STUDIO_EXPORT_TO to skip the dialog.) */
+/** Ask where to put an export. (Smoke tests set KINOAUTOMAT_EXPORT_TO to skip the dialog.) */
 async function chooseExportFolder(title) {
-  if (process.env.FMV_STUDIO_EXPORT_TO) return process.env.FMV_STUDIO_EXPORT_TO;
+  if (process.env.KINOAUTOMAT_EXPORT_TO) return process.env.KINOAUTOMAT_EXPORT_TO;
   const pick = await openDialog({
     title, buttonLabel: 'Export here', properties: ['openDirectory', 'createDirectory'],
   });
@@ -344,14 +350,15 @@ ipcMain.handle('game:export', async (_e, dir, game) => {
 });
 
 // ─── Desktop apps ─────────────────────────────────────────────────────────────
-// FMV Studio is itself an Electron app, so a desktop game is made by copying FMV Studio's
+// Kinoautomat is itself an Electron app, so a desktop game is made by copying Kinoautomat's
 // own Electron runtime and putting the game in place of the editor. No build tools, no
 // downloads, and the game runs on exactly the engine the preview used. It makes an app for
-// the kind of computer FMV Studio is running on.
+// the kind of computer Kinoautomat is running on.
 
-const MARKER = '.fmv-studio-build';   // marks a folder as ours, so re-exporting may replace it
+const MARKER = '.kinoautomat-build';   // marks a folder as ours, so re-exporting may replace it
+const OLD_MARKER = '.fmv-studio-build';   // the same, left by exports made before the rename to Kinoautomat
 
-/** The game's icon as square PNGs, from the project's chosen picture or FMV Studio's own. */
+/** The game's icon as square PNGs, from the project's chosen picture or Kinoautomat's own. */
 function iconImages(dir, game, sizes) {
   const chosen = game.desktop && game.desktop.icon ? path.join(dir, game.desktop.icon) : '';
   let img = chosen && fs.existsSync(chosen) ? nativeImage.createFromPath(chosen) : nativeImage.createEmpty();
@@ -410,13 +417,13 @@ ipcMain.handle('game:exportDesktop', async (_e, dir, game) => {
   const out = path.join(parent, `${name} (${OS.name})`);
 
   if (fs.existsSync(out)) {
-    if (!fs.existsSync(path.join(out, MARKER))) {
+    if (!fs.existsSync(path.join(out, MARKER)) && !fs.existsSync(path.join(out, OLD_MARKER))) {
       throw new Error(`A folder called “${path.basename(out)}” is already there. Move it, or export somewhere else.`);
     }
     await fsp.rm(out, { recursive: true, force: true });   // an earlier export of this game: replace it
   }
 
-  // 1. Copy the Electron runtime FMV Studio is running on, leaving out FMV Studio itself
+  // 1. Copy the Electron runtime Kinoautomat is running on, leaving out Kinoautomat itself
   const source    = mac ? path.resolve(process.execPath, '..', '..', '..') : path.dirname(process.execPath);
   const target    = mac ? path.join(out, name + '.app') : out;
   const sourceRes = mac ? path.join(source, 'Contents', 'Resources') : path.join(source, 'resources');
@@ -456,7 +463,7 @@ ipcMain.handle('game:exportDesktop', async (_e, dir, game) => {
     };
     setKey('CFBundleName', game.title);
     setKey('CFBundleDisplayName', game.title);
-    setKey('CFBundleIdentifier', 'com.fmvstudio.game.' + slug(game.title));
+    setKey('CFBundleIdentifier', 'com.kinoautomat.game.' + slug(game.title));
     setKey('CFBundleIconFile', 'game.icns');
     await fsp.writeFile(plistFile, plist);
     // Changing an app breaks its signature, and Apple Silicon Macs won't run an unsigned app.
@@ -480,13 +487,13 @@ ipcMain.handle('game:exportDesktop', async (_e, dir, game) => {
           '--set-version-string', 'CompanyName', '',
           '--set-file-version', '1.0.0', '--set-product-version', '1.0.0']);
       } catch (e) {
-        warnings.push('The game’s icon couldn’t be added to the program, so it shows FMV Studio’s.');
+        warnings.push('The game’s icon couldn’t be added to the program, so it shows Kinoautomat’s.');
       }
       await fsp.rm(ico, { force: true });
     }
   }
 
-  await fsp.writeFile(path.join(out, MARKER), 'Made by FMV Studio. Exporting this game again replaces this folder.\n');
+  await fsp.writeFile(path.join(out, MARKER), 'Made by Kinoautomat. Exporting this game again replaces this folder.\n');
   return { out, run: program, missing, warnings, os: OS.name };
 });
 

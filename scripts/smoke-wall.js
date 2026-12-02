@@ -5,7 +5,7 @@
 const path = require('path');
 const fs = require('fs');
 const [projectDir, outDir] = process.argv.slice(2).map(p => path.resolve(p));
-process.env.FMV_STUDIO_EXPORT_TO = outDir;
+process.env.KINOAUTOMAT_EXPORT_TO = outDir;
 const { app, BrowserWindow } = require('electron');
 app.disableHardwareAcceleration();
 app.setPath('userData', path.join(outDir, 'userdata'));

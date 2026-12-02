@@ -1,5 +1,5 @@
 /**
- * FMV Studio — Store
+ * Kinoautomat — Store
  *
  * The single source of truth for the open project. Holds the game
  * object (exactly what gets written to game.json), the selection,
@@ -220,7 +220,7 @@ window.Studio.store = (() => {
   function emptyGame(title) {
     const first = emptyScene('Opening', 80, 80);
     return {
-      format:     'fmv-studio',
+      format:     'kinoautomat',
       version:    1,
       id:         uid('game'),   // keeps each game's saved progress separate in the player's browser
       title:      title || 'Untitled',

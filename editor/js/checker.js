@@ -1,5 +1,5 @@
 /**
- * FMV Studio — Project checker
+ * Kinoautomat — Project checker
  *
  * Looks over the whole game for things that will go wrong, or might, and lists them
  * in the Check panel. Each finding is

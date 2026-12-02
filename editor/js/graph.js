@@ -1,5 +1,5 @@
 /**
- * FMV Studio — Story Graph
+ * Kinoautomat — Story Graph
  *
  * The canvas where scenes are cards and links are arrows.
  *

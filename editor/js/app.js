@@ -1,5 +1,5 @@
 /**
- * FMV Studio — App
+ * Kinoautomat — App
  *
  * Bootstraps the editor: wires the modules together and owns the
  * welcome screen, the top bar, keyboard shortcuts and export.
@@ -12,7 +12,7 @@ window.Studio.app = (() => {
   const $ = id => document.getElementById(id);
   const store = () => window.Studio.store;
 
-  // The computer FMV Studio is running on, for wording and what "export as an app" makes
+  // The computer Kinoautomat is running on, for wording and what "export as an app" makes
   const OS = {
     win32:  { name: 'Windows', files: 'Explorer', mod: 'Ctrl+' },
     darwin: { name: 'Mac',     files: 'Finder',   mod: '⌘' },
@@ -51,7 +51,7 @@ window.Studio.app = (() => {
     $('exportDesktop').addEventListener('click', () => { $('exportDialog').hidden = true; exportGame('desktop'); });
     $('exportDesktopTitle').textContent = `As a ${OS.name} app`;
     $('exportDesktopText').textContent = `A program that runs on its own, no browser needed. It’s bigger (a folder of around 350 MB plus your videos, roughly a third of that once zipped) and runs on ${OS.name} computers.`
-      + (OS.name === 'Mac' ? '' : ' To make a Mac version, export from FMV Studio on a Mac.');
+      + (OS.name === 'Mac' ? '' : ' To make a Mac version, export from Kinoautomat on a Mac.');
     $('btnUndo').title = `Undo (${OS.mod}Z)`;
     if (window.studio && window.studio.version) $('appVersion').textContent = 'Version ' + window.studio.version;
     $('btnRedo').title = `Redo (${OS.mod === '⌘' ? '⇧⌘Z' : 'Ctrl+Y'})`;
@@ -142,7 +142,7 @@ window.Studio.app = (() => {
   function showTopBar() {
     const st = store();
     $('projectTitle').textContent = st.game ? st.game.title : '';
-    document.title = st.game ? `${st.game.title} — FMV Studio` : 'FMV Studio';
+    document.title = st.game ? `${st.game.title} — Kinoautomat` : 'Kinoautomat';
     $('btnUndo').disabled = !st.canUndo;
     $('btnRedo').disabled = !st.canRedo;
     $('btnProject').classList.toggle('on', !!st.game && !st.selected);
@@ -341,7 +341,7 @@ window.Studio.app = (() => {
   document.addEventListener('DOMContentLoaded', init);
 
   /**
-   * Ask a yes/no question in FMV Studio's own box. (The browser's confirm() is a native
+   * Ask a yes/no question in Kinoautomat's own box. (The browser's confirm() is a native
    * dialog, which can leave text boxes unable to take typing afterwards.) Resolves true for yes.
    */
   function ask(text, more, yesLabel) {

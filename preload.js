@@ -1,5 +1,5 @@
 /**
- * FMV Studio — Preload Bridge
+ * Kinoautomat — Preload Bridge
  *
  * The only place the editor (renderer) touches the OS. Each function
  * here maps to one ipcMain handler in main.js. To add an OS-level

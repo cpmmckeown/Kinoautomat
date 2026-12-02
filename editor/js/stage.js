@@ -1,5 +1,5 @@
 /**
- * FMV Studio — Stage
+ * Kinoautomat — Stage
  *
  * Where a point-and-click scene is arranged: the background at full
  * size with its hotspots laid over it, ready to drag about. Takes over

@@ -1,5 +1,5 @@
 /**
- * FMV Studio — Runtime Player
+ * Kinoautomat — Runtime Player
  *
  * Plays a game described by a game.json object. This file (plus
  * player.css) is everything an exported game needs: it has no

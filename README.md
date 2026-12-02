@@ -1,19 +1,33 @@
-# FMV Studio
+# Kinoautomat
 
-A drag and drop engine for creating FMV games, interactive films and iDocs — no code needed.
+**An interactive film tool.**
 
-You lay scenes out on a map, link them with choices, and watch the real game play in the preview as you work. Export gives you a folder that runs in any browser.
+Kinoautomat is a free, drag-and-drop tool for making interactive documentaries (iDocs), interactive films and full-motion-video (FMV) games. No code needed.
+
+You lay scenes out on a map, link them with choices, and watch the real thing play in the preview as you work. Export gives you a folder that runs in any web browser, or a standalone app for Windows, Mac or Linux.
+
+### Who it's for
+
+Kinoautomat is made by an academic, for students, teachers and researchers in film, media and game studies. It's meant for the seminar room and the student project: quick to learn, free to use, and nothing to sign up for. Your films stay on your own computer.
+
+It follows the tradition of authoring tools built inside universities for interactive digital narrative, such as Hartmut Koenitz's ASAPS: tools made so people can *make* interactive stories, not just study them. It isn't an AI tool. You shoot the footage and make the choices, and Kinoautomat helps you join them up.
+
+### The name
+
+Named after *Kinoautomat* (1967), Radúz Činčera's film shown at Expo 67 in Montreal, where the audience voted on what happened next. It's often called the first interactive film.
+
+*Formerly called FMV Studio. Projects made with FMV Studio open in Kinoautomat as they are.*
 
 ## Download
 
-To just use FMV Studio, get the latest version from the [Releases page](https://github.com/cpmmckeown/FMV-Studio/releases).
+To just use Kinoautomat, get the latest version from the [Releases page](https://github.com/cpmmckeown/Kinoautomat/releases).
 
-FMV Studio is free and isn't "signed" by Microsoft or Apple (that costs money every year), so both Windows and macOS will try to stop it the first time it's opened. This is normal, and you only have to get past it once.
+Kinoautomat is free and isn't "signed" by Microsoft or Apple (that costs money every year), so both Windows and macOS will try to stop it the first time it's opened. This is normal, and you only have to get past it once.
 
 ### Windows
 
-- **FMV Studio Setup … .exe** installs it (no admin rights needed)
-- **FMV Studio … Portable.exe** runs without installing, handy on school computers
+- **Kinoautomat Setup … .exe** installs it (no admin rights needed)
+- **Kinoautomat … Portable.exe** runs without installing, handy on school computers
 
 The first time, Windows shows **"Windows protected your PC"**. Click **More info**, then **Run anyway**.
 
@@ -25,25 +39,25 @@ To open it the first time, first check your macOS version (Apple menu → **Abou
 
 **macOS 15 (Sequoia) or newer.** Right-click → Open no longer works on these versions, so it has to be allowed in System Settings:
 
-1. Drag **FMV Studio** into your **Applications** folder and double-click it.
+1. Drag **Kinoautomat** into your **Applications** folder and double-click it.
 2. macOS says it can't be opened or that Apple couldn't check it. Click **Done** (not **Move to Bin**).
 3. Open **System Settings** (Apple menu → System Settings) and click **Privacy & Security** in the sidebar.
-4. Scroll right down to the **Security** section. There's a line saying **FMV Studio** was blocked. Click **Open Anyway** next to it.
-   (This line only appears for about an hour after step 2. If it isn't there, double-click FMV Studio again, then come back.)
+4. Scroll right down to the **Security** section. There's a line saying **Kinoautomat** was blocked. Click **Open Anyway** next to it.
+   (This line only appears for about an hour after step 2. If it isn't there, double-click Kinoautomat again, then come back.)
 5. Type your Mac's password, or use Touch ID.
 6. One last box appears: click **Open Anyway**.
 
 From then on it opens like any other app.
 
-**macOS 14 (Sonoma) or older.** In your Applications folder, hold **Control** and click **FMV Studio** (or right-click it), choose **Open**, then click **Open** again in the box that appears.
+**macOS 14 (Sonoma) or older.** In your Applications folder, hold **Control** and click **Kinoautomat** (or right-click it), choose **Open**, then click **Open** again in the box that appears.
 
 **If macOS says the app "is damaged and can't be opened"**, it isn't really damaged: that's a stronger version of the same block, which sometimes happens with apps downloaded in a browser. Open **Terminal** (in Applications → Utilities), paste this line and press Return:
 
 ```bash
-xattr -dr com.apple.quarantine "/Applications/FMV Studio.app"
+xattr -dr com.apple.quarantine "/Applications/Kinoautomat.app"
 ```
 
-Then open FMV Studio normally.
+Then open Kinoautomat normally.
 
 ## Running it from the code
 
@@ -64,8 +78,8 @@ Each build counts the version up by one (0.1.1, 0.1.2, …) before building, and
 
 That makes, in `dist/`:
 
-- `FMV Studio Setup <version>.exe`: an installer (installs for the current user, no admin rights needed)
-- `FMV Studio <version> Portable.exe`: a single file that runs without installing, handy on locked-down school machines
+- `Kinoautomat Setup <version>.exe`: an installer (installs for the current user, no admin rights needed)
+- `Kinoautomat <version> Portable.exe`: a single file that runs without installing, handy on locked-down school machines
 
 Mac (`--mac`, gives a `.dmg`) has to be built on a Mac, and Linux (`--linux`, gives an `.AppImage` and a `.deb`) is easiest on Linux. A GitHub Actions workflow can build all three for free. The app icon is `build/icon.png` (1024×1024); electron-builder makes the Windows, Mac and Linux icons from it. None of the builds are code-signed yet, so Windows SmartScreen and macOS Gatekeeper will warn the first time they're opened.
 
@@ -136,9 +150,9 @@ Each video scene can take an `.srt` or `.vtt` file (under On screen, or drop it 
 **Export game** offers two versions; the project itself is untouched either way.
 
 - **For the web**: `<title> (web)/`, with `index.html`, the player, `game.js` (the game data), only the media the game uses, and the font its buttons use (from `runtime/fonts/`, so no internet is needed).
-- **As a Windows / Mac / Linux app**: FMV Studio copies its own Electron runtime, puts the web version inside it with the small shell in `desktop/`, and stamps on the game's name and icon (Windows uses `rcedit`; a Mac app gets an `.icns`, an edited `Info.plist` and an ad-hoc `codesign`). It always makes an app for the kind of computer FMV Studio is running on. The Mac path has not been tested yet.
+- **As a Windows / Mac / Linux app**: Kinoautomat copies its own Electron runtime, puts the web version inside it with the small shell in `desktop/`, and stamps on the game's name and icon (Windows uses `rcedit`; a Mac app gets an `.icns`, an edited `Info.plist` and an ad-hoc `codesign`). It always makes an app for the kind of computer Kinoautomat is running on. The Mac path has not been tested yet.
 
-Games exported as apps aren't signed either, so their players meet the same warning the first time. Point them at the [Download](#download) instructions above (they work the same for any app, with the game's name in place of FMV Studio).
+Games exported as apps aren't signed either, so their players meet the same warning the first time. Point them at the [Download](#download) instructions above (they work the same for any app, with the game's name in place of Kinoautomat).
 
 Both versions save the player's progress (`localStorage`, one save per game id), offer Continue / New game when reopened, and open a pause menu on Esc.
 

@@ -1,4 +1,4 @@
-// Smoke test for typing into the inspector after pop-ups: FMV Studio's own "Delete scene?" box
+// Smoke test for typing into the inspector after pop-ups: Kinoautomat's own "Delete scene?" box
 // (Esc cancels, Enter confirms) and a file picker, with real key presses. Expects a project with a
 // video scene "end" (e.g. the smoke-checker.js project). Run with:
 //   npx electron scripts/smoke-typing.js <projectDir> <outDir> <any picture file>

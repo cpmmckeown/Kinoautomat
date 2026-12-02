@@ -1,7 +1,7 @@
 /**
- * FMV Studio — desktop game shell
+ * Kinoautomat — desktop game shell
  *
- * This is the whole "app" part of a game exported as a desktop program. FMV Studio
+ * This is the whole "app" part of a game exported as a desktop program. Kinoautomat
  * copies it, with settings.json, preload.js, icon.png and the web export (game/),
  * into a copy of its own Electron runtime.
  */

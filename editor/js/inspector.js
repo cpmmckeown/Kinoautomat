@@ -1,5 +1,5 @@
 /**
- * FMV Studio — Inspector
+ * Kinoautomat — Inspector
  *
  * The form on the right. Depending on what's selected it shows:
  *   a hotspot            (when one is selected on the stage)
@@ -1063,7 +1063,7 @@ window.Studio.inspector = (() => {
 
       section('Desktop app',
         h('div', { class: 'row' }, h('span', { class: 'row-label' }, 'Icon'),
-          filePicker('image', g.desktop.icon, v => { g.desktop.icon = v; }, { optional: true, empty: 'FMV Studio’s icon' })),
+          filePicker('image', g.desktop.icon, v => { g.desktop.icon = v; }, { optional: true, empty: 'Kinoautomat’s icon' })),
         checkbox('Start in full screen', g.desktop.fullscreen, v => { g.desktop.fullscreen = v; }),
         hint('Used when you export as an app. A square picture works best for the icon.')),
 

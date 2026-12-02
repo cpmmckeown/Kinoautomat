@@ -5,7 +5,7 @@
 const path = require('path');
 const fs = require('fs');
 const [projectDir, outDir] = process.argv.slice(2).map(p => path.resolve(p));
-process.env.FMV_STUDIO_EXPORT_TO = outDir;   // export straight into outDir, no folder dialog
+process.env.KINOAUTOMAT_EXPORT_TO = outDir;   // export straight into outDir, no folder dialog
 
 const { app, BrowserWindow } = require('electron');
 app.disableHardwareAcceleration();
@@ -46,7 +46,7 @@ app.whenReady().then(async () => {
       await run(`document.getElementById('btnExport').click(); document.getElementById('exportDesktop').click()`);
       const desk = path.join(outDir, `${title} (Windows)`);
       if (round === 2) await wait(1500);   // let the first build's folder be removed and remade
-      const done = await until(() => fs.existsSync(path.join(desk, '.fmv-studio-build')), 120000);
+      const done = await until(() => fs.existsSync(path.join(desk, '.kinoautomat-build')), 120000);
       await wait(500);
       log.push(`desktop export ${round}: ${done ? 'done' : 'TIMED OUT'} in ${((Date.now() - started) / 1000).toFixed(1)}s`);
       if (done) {
