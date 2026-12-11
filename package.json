@@ -1,6 +1,6 @@
 {
   "name": "kinoautomat",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Kinoautomat: an interactive film tool for iDocs, interactive films and FMV games",
   "main": "main.js",
   "scripts": {
