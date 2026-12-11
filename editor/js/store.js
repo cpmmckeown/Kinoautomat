@@ -224,8 +224,23 @@ window.Studio.store = (() => {
 
   function emptyHotspot(name) {
     return Object.assign({ id: uid('hotspot'), name: name || 'Hotspot', image: '', x: 760, y: 390, w: 400, h: 300, condition: null, actions: [] },
-      hotspotSounds(), slotFields());
+      hotspotSounds(), slotFields(), motionFields());
   }
+
+  /**
+   * A hotspot's `image` can also be a video (an .mp4 or .webm), so things on a background can move.
+   *   loop     play it round and round (otherwise it plays once and stays on its last frame)
+   *   scenery  just part of the background: drawn, but can't be clicked and doesn't glow
+   *   outline  optional picture shown, glowing, when the mouse is over it: a transparent PNG with
+   *            just the line round the character. For videos with no see-through background
+   *            (.mp4), which would otherwise glow as a rectangle.
+   */
+  function motionFields() {
+    return { loop: true, scenery: false, outline: '' };
+  }
+
+  const VIDEO_FILE = /\.(mp4|webm|m4v|mov|ogv)$/i;
+  const isVideoFile = file => VIDEO_FILE.test(file || '');
 
   /** What a hotspot needs to work as a puzzle slot (other scene types ignore these). */
   function slotFields() {
@@ -276,7 +291,7 @@ window.Studio.store = (() => {
       ['media', 'whenEnds', 'showChoices', 'timer', 'music', 'transition', 'magnifier', 'whenClosed', 'end', 'linger', 'wall', 'subtitles', 'puzzle'].forEach(k => { s[k] = Object.assign(d[k], s[k]); });
       const scene = Object.assign(d, s);
       scene.actions.forEach(a => { a.type = a.type || 'set'; });   // projects from before actions had types
-      scene.hotspots = scene.hotspots.map(h => Object.assign(hotspotSounds(), slotFields(), h));
+      scene.hotspots = scene.hotspots.map(h => Object.assign(hotspotSounds(), slotFields(), motionFields(), h));
       scene.pages.forEach(pg => { pg.clues = pg.clues || []; });
       return scene;
     });
@@ -619,8 +634,9 @@ window.Studio.store = (() => {
     }
     if (s.type === 'hotspots') {
       if (!s.media.file) out.push('No background chosen');
-      if (!s.hotspots.length) out.push('Nothing to click on yet');
+      if (!s.hotspots.some(h => !h.scenery)) out.push('Nothing to click on yet');
       s.hotspots.forEach(h => {
+        if (h.scenery) return;   // just part of the background
         if (!h.actions.length) out.push(`“${h.name}” doesn’t do anything when clicked`);
         else if (h.actions.some(badAction)) out.push(`“${h.name}” has an unfinished action`);
       });
@@ -646,7 +662,7 @@ window.Studio.store = (() => {
     get status()   { return status; },
     get canUndo()  { return hIndex > 0; },
     get canRedo()  { return hIndex < history.length - 1; },
-    uid, emptyGame, on, load, touch, commit, saveNow,
+    uid, emptyGame, on, load, touch, commit, saveNow, isVideoFile,
     undo: () => step(-1),
     redo: () => step(1),
     scene, select, hotspot, selectHotspot, setView, hasStage,

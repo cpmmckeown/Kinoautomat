@@ -844,22 +844,47 @@
       return (scene.hotspots || []).filter(h => this._test(h.condition));
     }
 
+    /** A hotspot's picture, or its video: silent, playing straight away, looping unless told not to. */
+    _visual(h) {
+      if (!/\.(mp4|webm|m4v|mov|ogv)$/i.test(h.image)) {
+        const img = el('img');
+        img.alt = '';
+        img.draggable = false;
+        img.src = this._url(h.image);
+        return img;
+      }
+      const v = el('video');
+      v.muted = true;
+      v.defaultMuted = true;
+      v.playsInline = true;
+      v.autoplay = true;
+      v.loop = h.loop !== false;   // played once, it stops on its last frame
+      v.preload = 'auto';
+      v.disablePictureInPicture = true;
+      v.src = this._url(h.image);
+      v.play().catch(() => { /* starts when the page may play video */ });
+      return v;
+    }
+
     _renderHotspots(scene) {
       this._clearOverlay();
       if (scene && scene.type === 'gallery') { this._renderWall(scene); return; }
       this._visibleHotspots(scene).forEach(h => {
-        const b = el('button', 'fmv-hotspot' + (h.image ? '' : ' area'));
+        // Scenery is just part of the background (a spinning fan): drawn, but not clickable
+        const b = el(h.scenery ? 'div' : 'button', 'fmv-hotspot' + (h.image ? '' : ' area') + (h.scenery ? ' scenery' : '') + (h.outline ? ' outlined' : ''));
         b.style.left   = h.x + 'px';
         b.style.top    = h.y + 'px';
         b.style.width  = h.w + 'px';
         b.style.height = h.h + 'px';
+        if (h.image) b.appendChild(this._visual(h));
+        if (h.scenery) { this.hotspotsEl.appendChild(b); return; }
         b.setAttribute('aria-label', h.name || 'Hotspot');
-        if (h.image) {
-          const img = el('img');
-          img.alt = '';
-          img.draggable = false;
-          img.src = this._url(h.image);
-          b.appendChild(img);
+        if (h.outline) {   // glows on hover instead of the picture (for videos that can't be see-through)
+          const line = el('img', 'fmv-outline');
+          line.alt = '';
+          line.draggable = false;
+          line.src = this._url(h.outline);
+          b.appendChild(line);
         }
         // Each hotspot can use the project's sounds, its own, or none
         const theme = this.game.theme || {};

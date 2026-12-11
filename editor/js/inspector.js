@@ -533,7 +533,7 @@ window.Studio.inspector = (() => {
     const stage = window.Studio.stage;
 
     const hotspots = s.hotspots.map((hs, i) => h('div', { class: 'card-row' },
-      h('button', { class: 'list-name', onclick: () => { st.setView('stage'); st.selectHotspot(hs.id); } }, hs.name || 'Hotspot'),
+      h('button', { class: 'list-name', onclick: () => { st.setView('stage'); st.selectHotspot(hs.id); } }, (hs.name || 'Hotspot') + (hs.scenery ? ' (scenery)' : '')),
       ...listButtons(s.hotspots, i, 'Delete this hotspot')));
 
     return [
@@ -554,9 +554,9 @@ window.Studio.inspector = (() => {
       section('Hotspots',
         ...hotspots,
         h('div', { class: 'card-row' },
-          h('button', { class: 'add', onclick: () => stage.choosePicture(s) }, '+ Picture…'),
+          h('button', { class: 'add', onclick: () => stage.choosePicture(s) }, '+ Picture or video…'),
           h('button', { class: 'add', onclick: () => stage.addArea(s) }, '+ Clickable area')),
-        hint('A hotspot is something the player can click: a picture laid over the background, or an invisible area. Later hotspots sit on top of earlier ones.')),
+        hint('A hotspot is something the player can click: a picture or short video laid over the background, or an invisible area. Moving things that are just scenery, like a fan, can be hotspots too: tick “Just scenery”. Later hotspots sit on top of earlier ones.')),
 
       inventorySection(s),
       usesSection(s),
@@ -1033,28 +1033,39 @@ window.Studio.inspector = (() => {
     };
     const position = h('div', { class: 'pos-grid' }, box('x', 'Left', 0), box('y', 'Top', 0), box('w', 'Width', 10), box('h', 'Height', 10));
     positionInputs = pos;
+    const video = st.isVideoFile(hs.image);
+    const see = /\.webm$/i.test(hs.image);   // .webm can carry a see-through background; .mp4 can't
 
     return [
       h('div', { class: 'inspector-head' },
-        h('span', { class: 'eyebrow' }, 'Hotspot'),
+        h('span', { class: 'eyebrow' }, hs.scenery ? 'Scenery' : 'Hotspot'),
         h('button', { class: 'link', onclick: () => st.selectHotspot(null) }, '← ' + s.name)),
       textInput(hs.name, v => { hs.name = v; }, { class: 'title-input', placeholder: 'Hotspot name' }),
 
-      section('Picture',
-        filePicker('image', hs.image, async v => {
+      section('Picture or animation',
+        filePicker('visual', hs.image, async v => {
           hs.image = v;
           if (v) await stage.useRealSize(hs);
-        }, { optional: true, empty: 'No picture (invisible area)' }),
-        hs.image ? h('button', { class: 'link', onclick: async () => { await stage.useRealSize(hs); st.commit('structure'); } }, 'Use the picture’s real size') : null),
+        }, { optional: true, empty: 'Nothing (invisible area)' }),
+        hs.image ? h('button', { class: 'link', onclick: async () => { await stage.useRealSize(hs); st.commit('structure'); } }, 'Use its real size') : null,
+        video ? checkbox('Loop (otherwise it plays once and stops on the last frame)', hs.loop !== false, v => { hs.loop = v; }) : null,
+        hs.image ? null : hint('A picture or a short video laid over the background. Videos play silently. For something moving that’s cut from the background itself, like a fan, an .mp4 is fine.'),
+        checkbox('Just scenery: part of the background, can’t be clicked', hs.scenery, v => { hs.scenery = v; }, 'structure'),
+        hs.scenery ? hint('Drawn on the background with no glow, and clicks pass straight through it. Good for a spinning fan, a flickering sign, rain on a window.') : null),
+
+      video && !hs.scenery ? section('Glow when the mouse is over it',
+        filePicker('image', hs.outline, v => { hs.outline = v; }, { optional: true, empty: see ? 'Follows its shape' : 'Glows round the whole rectangle' }),
+        see ? hint('A .webm video can have a see-through background, so the glow follows the character’s shape. Add an outline picture only if you want a different look.')
+          : hint('An .mp4 can’t have a see-through background, so on its own it glows as a rectangle. Add an outline picture instead: a PNG the same size as the video, see-through except for a line drawn round the character. It fades in, glowing, when the mouse is over it. (Or use a .webm with a see-through background, or an animated .webp.)')) : null,
 
       section('Position', position,
         hint('Measured on a 1920 × 1080 screen. Drag it on the stage, or nudge with the arrow keys.')),
 
-      section('When clicked',
-        ...actionList(s, hs.actions, ['goto', 'if', 'give', 'take', 'message', 'set', 'sound'], { name: hs.name, image: hs.image }),
+      hs.scenery ? null : section('When clicked',
+        ...actionList(s, hs.actions, ['goto', 'if', 'give', 'take', 'message', 'set', 'sound'], { name: hs.name, image: video ? '' : hs.image }),
         hint('These happen in order. To do different things depending on what the player has done, add “If… otherwise…”: for example, open a close-up if an item is still to be found, otherwise say “Empty”.')),
 
-      section('Sounds',
+      hs.scenery ? null : section('Sounds',
         ...hotspotSound(hs, 'hoverMode', 'hoverSound', 'Mouse over it'),
         ...hotspotSound(hs, 'clickMode', 'clickSound', 'Clicking it'),
         hint('The usual sounds are set in Project settings, under Hotspots.')),

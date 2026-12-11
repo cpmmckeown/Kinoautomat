@@ -166,6 +166,7 @@ window.Studio.checker = (() => {
       s.hotspots.forEach(h => {
         use(h.image, at);
         use(h.layer, at);   // puzzle slots
+        use(h.outline, at);
         if (h.hoverMode === 'own') use(h.hoverSound, at);
         if (h.clickMode === 'own') use(h.clickSound, at);
       });

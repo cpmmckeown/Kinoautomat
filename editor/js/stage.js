@@ -119,11 +119,15 @@ window.Studio.stage = (() => {
       // In a puzzle, a faint picture of the item that goes in the slot
       const item = puzzle && !hs.layer && items.find(i => i.id === hs.item);
       const show = picture || (item && item.image);
-      if (show) {
+      if (show && store().isVideoFile(show)) {
+        el.appendChild(videoFor(hs.id, show));
+        if (hs.scenery) el.classList.add('scenery');
+      } else if (show) {
         const img = document.createElement('img');
         img.draggable = false;
         img.src = mediaUrl(show);
         if (puzzle) img.className = 'slot-piece';
+        if (hs.scenery) el.classList.add('scenery');
         el.appendChild(img);
       }
       const tag = document.createElement('span');
@@ -141,6 +145,24 @@ window.Studio.stage = (() => {
       }
       layer.appendChild(el);
     });
+  }
+
+  // The stage is redrawn on every edit. Videos are kept and moved into the new drawing rather than
+  // made again, so they carry on playing instead of jumping back to the start each time.
+  const videos = new Map();   // hotspot id → <video>
+  function videoFor(id, file) {
+    let v = videos.get(id);
+    if (!v || v.dataset.file !== file) {
+      v = document.createElement('video');
+      v.muted = true;
+      v.loop = true;   // always loops here, so it can be seen while arranging
+      v.playsInline = true;
+      v.dataset.file = file;
+      v.src = mediaUrl(file);
+      videos.set(id, v);
+    }
+    setTimeout(() => v.play().catch(() => {}), 0);   // taking it out of the page paused it
+    return v;
   }
 
   function place(el, hs) {
@@ -242,6 +264,14 @@ window.Studio.stage = (() => {
   // ── Adding and removing ──────────────────────────────────────
   function imageSize(file) {
     return new Promise(resolve => {
+      if (store().isVideoFile(file)) {   // a video: its frame size, once it knows it
+        const v = document.createElement('video');
+        v.preload = 'metadata';
+        v.onloadedmetadata = () => resolve({ w: v.videoWidth || 300, h: v.videoHeight || 300 });
+        v.onerror = () => resolve({ w: 300, h: 300 });
+        v.src = mediaUrl(file);
+        return;
+      }
       const img = new Image();
       img.onload  = () => resolve({ w: img.naturalWidth || 300, h: img.naturalHeight || 300 });
       img.onerror = () => resolve({ w: 300, h: 300 });
@@ -276,7 +306,7 @@ window.Studio.stage = (() => {
   async function choosePicture(s) {
     const st = store();
     if (!s) return;
-    const file = await window.studio.chooseMedia(st.dir, 'image');
+    const file = await window.studio.chooseMedia(st.dir, 'visual');
     if (!file) return;
     const hs = await addPicture(s, file, nameOf(file));
     finishAdd(s, hs);
@@ -321,8 +351,9 @@ window.Studio.stage = (() => {
     const s = scene();
     if (!s || !window.studio) return;
     const paths = [...e.dataTransfer.files].map(f => window.studio.pathForFile(f)).filter(Boolean);
-    const images = (await window.studio.importMedia(st.dir, paths)).filter(m => m.kind === 'image');
-    if (!images.length) { window.Studio.app.toast('Drop picture files here to add them as hotspots.'); return; }
+    const dropped = await window.studio.importMedia(st.dir, paths);
+    const images = dropped.filter(m => m.kind === 'image' || (m.kind === 'video' && s.type !== 'puzzle'));   // videos are animated hotspots
+    if (!images.length) { window.Studio.app.toast('Drop pictures or short videos here to add them as hotspots.'); return; }
 
     if (s.type === 'puzzle') {   // a puzzle has no pictures laid over it: a dropped picture becomes the board
       s.media.type = 'image';
@@ -332,7 +363,7 @@ window.Studio.stage = (() => {
       return;
     }
 
-    if (!s.media.file) {   // nothing on the stage yet: the first picture becomes the background
+    if (!s.media.file && images[0].kind === 'image') {   // nothing on the stage yet: the first picture becomes the background
       s.media.type = 'image';
       s.media.file = images.shift().file;
     }

@@ -150,7 +150,17 @@
   cursor: pointer;
   transition: filter 0.15s ease;
 }
-.fmv-hotspot img { display: block; width: 100%; height: 100%; pointer-events: none; }
+.fmv-hotspot img, .fmv-hotspot video { display: block; width: 100%; height: 100%; pointer-events: none; }
+.fmv-hotspot video { object-fit: fill; }
+/* Scenery: part of the background, so no pointer, no glow, and clicks go to whatever is underneath */
+.fmv-hotspot.scenery { cursor: default; pointer-events: none; }
+/* An outline picture lies over the hotspot, hidden until the mouse is over it; then it glows instead */
+.fmv-hotspot .fmv-outline { position: absolute; inset: 0; opacity: 0; transition: opacity 0.15s ease; }
+.fmv-hotspot.outlined:hover, .fmv-hotspot.outlined:focus-visible { filter: none; }
+.fmv-hotspot.outlined:hover .fmv-outline, .fmv-hotspot.outlined:focus-visible .fmv-outline {
+  opacity: 1;
+  filter: drop-shadow(0 0 var(--fmv-glow-size, 6px) var(--fmv-glow, #ffee88)) drop-shadow(0 0 var(--fmv-glow-size, 6px) var(--fmv-glow, #ffee88));
+}
 .fmv-hotspot:hover,
 .fmv-hotspot:focus-visible {
   outline: none;

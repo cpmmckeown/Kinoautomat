@@ -257,10 +257,12 @@ ipcMain.handle('media:readText', async (_e, dir, file) => {
 });
 
 ipcMain.handle('media:choose', async (_e, dir, kind) => {
-  const labels = { video: 'Videos', image: 'Images', audio: 'Sounds', subtitles: 'Subtitles (.srt or .vtt)' };
+  const labels = { video: 'Videos', image: 'Images', audio: 'Sounds', subtitles: 'Subtitles (.srt or .vtt)', visual: 'Pictures and videos' };
+  // 'visual': a picture or a video, for things laid over a background that may move (hotspots)
+  const extensions = kind === 'visual' ? EXT.image.concat(EXT.video) : EXT[kind] || [];
   const pick = await openDialog({
     title: 'Choose a file',
-    filters: [{ name: labels[kind] || 'Media', extensions: EXT[kind] || [] }],
+    filters: [{ name: labels[kind] || 'Media', extensions }],
     properties: ['openFile'],
   });
   if (pick.canceled) return null;
@@ -284,6 +286,7 @@ function usedMedia(game) {
     (s.hotspots || []).forEach(h => {
       add(h.image);
       add(h.layer);   // a puzzle slot's picture of its piece in place
+      add(h.outline); // a hotspot's outline, shown on hover
       addActions(h.actions);
       if (h.hoverMode === 'own') add(h.hoverSound);
       if (h.clickMode === 'own') add(h.clickSound);
