@@ -251,6 +251,9 @@ select.add { border-style: dashed; color: var(--muted); cursor: pointer; }
 .hs.area { background: rgba(242,180,65,0.14); outline: calc(2px * var(--inv)) dashed rgba(242,180,65,0.8); }
 .hs:hover { outline-color: #fff; }
 .hs.selected { outline: calc(2px * var(--inv)) solid var(--accent); }
+/* Puzzle slots: a faint picture of the piece that goes there, and the chosen slot's full-size "in place" picture */
+.hs.slot img.slot-piece { object-fit: contain; opacity: 0.45; }
+.slot-layer { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.6; pointer-events: none; }
 .hs-name {
   position: absolute; left: 0; bottom: 100%;
   font-size: calc(12px * var(--inv)); line-height: 1.6;

@@ -35,6 +35,7 @@ window.Studio.app = (() => {
         ['Video scene', add('video')],
         ['Point-and-click scene', add('hotspots')],
         ['Close-up', add('closeup')],
+        ['Puzzle (items go in slots)', add('puzzle')],
         ['Questions (deduction)', add('deduction')],
         ['Logic (an invisible branch)', add('logic')],
         ['Video wall', add('gallery')],

@@ -283,6 +283,7 @@ function usedMedia(game) {
     (s.tiles || []).forEach(t => { add(t.video); add(t.poster); addActions(t.actions); });
     (s.hotspots || []).forEach(h => {
       add(h.image);
+      add(h.layer);   // a puzzle slot's picture of its piece in place
       addActions(h.actions);
       if (h.hoverMode === 'own') add(h.hoverSound);
       if (h.clickMode === 'own') add(h.clickSound);
@@ -290,6 +291,7 @@ function usedMedia(game) {
     (s.pages || []).forEach(p => add(p.image));
     (s.uses || []).forEach(u => addActions(u.actions));
     addActions(s.clickActions);
+    addActions(s.solvedActions);
     addActions((s.linger || {}).actions);
     (s.pages || []).forEach(pg => (pg.clues || []).forEach(c => addActions(c.actions)));
   });

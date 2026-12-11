@@ -4,6 +4,7 @@
  * Where a point-and-click scene is arranged: the background at full
  * size with its hotspots laid over it, ready to drag about. Takes over
  * the middle of the window from the story map while store.view is 'stage'.
+ * Puzzles are arranged here too: their board, with its slots as the boxes.
  *
  *   drag a hotspot      move it          arrow keys   nudge (Shift = 10)
  *   drag a corner       resize it        [ and ]      send back / bring forward
@@ -65,6 +66,12 @@ window.Studio.stage = (() => {
     if (!active) { bgKey = ''; $('stageBg').innerHTML = ''; return; }
 
     $('stageTitle').textContent = s.name;
+    // A puzzle's boxes are its slots: there are no pictures to lay over it, and its background is the board
+    const puzzle = s.type === 'puzzle';
+    $('stageAddPicture').hidden = puzzle;
+    $('stageAddArea').textContent = puzzle ? '+ Slot' : '+ Clickable area';
+    $('stageAddArea').title = puzzle ? 'An area of the board that one item goes in' : 'An invisible area the player can click';
+    $('stageChooseBg').textContent = puzzle ? 'Choose the board picture…' : 'Choose a background…';
     fit();
     renderBackground(s);
     if (!drag) renderHotspots(s);
@@ -90,21 +97,39 @@ window.Studio.stage = (() => {
   function renderHotspots(s) {
     const layer = $('stageLayer');
     const selected = store().selectedHotspot;
+    const puzzle = s.type === 'puzzle';
+    const items = store().game.items;
     layer.innerHTML = '';
+    // A puzzle slot's "in place" picture is the size of the board: show the chosen slot's, to line things up by
+    const chosen = puzzle && s.hotspots.find(hs => hs.id === selected);
+    if (chosen && chosen.layer) {
+      const ghost = document.createElement('img');
+      ghost.className = 'slot-layer';
+      ghost.draggable = false;
+      ghost.style.objectFit = s.media.fit || 'contain';
+      ghost.src = mediaUrl(chosen.layer);
+      layer.appendChild(ghost);
+    }
     s.hotspots.forEach(hs => {
       const el = document.createElement('div');
-      el.className = 'hs' + (hs.image ? '' : ' area') + (hs.id === selected ? ' selected' : '');
+      const picture = puzzle ? '' : hs.image;
+      el.className = 'hs' + (picture ? '' : ' area') + (puzzle ? ' slot' : '') + (hs.id === selected ? ' selected' : '');
       el.dataset.id = hs.id;
       place(el, hs);
-      if (hs.image) {
+      // In a puzzle, a faint picture of the item that goes in the slot
+      const item = puzzle && !hs.layer && items.find(i => i.id === hs.item);
+      const show = picture || (item && item.image);
+      if (show) {
         const img = document.createElement('img');
         img.draggable = false;
-        img.src = mediaUrl(hs.image);
+        img.src = mediaUrl(show);
+        if (puzzle) img.className = 'slot-piece';
         el.appendChild(img);
       }
       const tag = document.createElement('span');
       tag.className = 'hs-name';
-      tag.textContent = hs.name || 'Hotspot';
+      const goesIn = puzzle && items.find(i => i.id === hs.item);
+      tag.textContent = (hs.name || (puzzle ? 'Slot' : 'Hotspot')) + (goesIn ? ' — ' + goesIn.name : '');
       el.appendChild(tag);
       if (hs.id === selected) {
         ['nw', 'ne', 'sw', 'se'].forEach(corner => {
@@ -160,8 +185,8 @@ window.Studio.stage = (() => {
       const west = corner.includes('w'), north = corner.includes('n');
       let w = Math.max(10, start.w + (west ? -dx : dx));
       let h = Math.max(10, start.h + (north ? -dy : dy));
-      // Pictures keep their proportions and areas resize freely; Shift swaps that.
-      if (!!hs.image !== e.shiftKey) {
+      // Pictures keep their proportions and areas (and puzzle slots) resize freely; Shift swaps that.
+      if ((!!hs.image && scene().type !== 'puzzle') !== e.shiftKey) {
         const ratio = start.w / start.h;
         if (w / h > ratio) h = w / ratio; else w = h * ratio;
       }
@@ -259,7 +284,10 @@ window.Studio.stage = (() => {
 
   function addArea(s) {
     if (!s) return;
-    finishAdd(s, store().addHotspot(s, 'Area ' + (s.hotspots.length + 1)));
+    const puzzle = s.type === 'puzzle';
+    const hs = store().addHotspot(s, (puzzle ? 'Slot ' : 'Area ') + (s.hotspots.length + 1));
+    if (puzzle) { hs.w = 240; hs.h = 240; }
+    finishAdd(s, hs);
   }
 
   function finishAdd(s, hs) {
@@ -295,6 +323,14 @@ window.Studio.stage = (() => {
     const paths = [...e.dataTransfer.files].map(f => window.studio.pathForFile(f)).filter(Boolean);
     const images = (await window.studio.importMedia(st.dir, paths)).filter(m => m.kind === 'image');
     if (!images.length) { window.Studio.app.toast('Drop picture files here to add them as hotspots.'); return; }
+
+    if (s.type === 'puzzle') {   // a puzzle has no pictures laid over it: a dropped picture becomes the board
+      s.media.type = 'image';
+      s.media.file = images[0].file;
+      st.commit('structure');
+      window.Studio.app.toast('That picture is now the board. Pieces are items: give each slot its item in the panel on the right.');
+      return;
+    }
 
     if (!s.media.file) {   // nothing on the stage yet: the first picture becomes the background
       s.media.type = 'image';

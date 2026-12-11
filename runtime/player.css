@@ -307,6 +307,40 @@
   cursor: pointer;
 }
 .fmv-closeup-x:hover { background: rgba(255,255,255,0.18); }
+
+/* ── Puzzles: a close-up whose picture is a board, with slots for items ── */
+.fmv-board { position: absolute; inset: 0; display: none; background: #000; }
+.fmv-closeup.puzzle .fmv-board { display: block; }
+.fmv-closeup.puzzle .fmv-closeup-box { display: none; }
+.fmv-board-pic, .fmv-piece.layer { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.fmv-pieces, .fmv-slots { position: absolute; inset: 0; }
+.fmv-pieces { pointer-events: none; }
+.fmv-piece { position: absolute; object-fit: contain; animation: fmv-fade 0.2s ease both; }
+.fmv-slot {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  cursor: pointer;
+}
+.fmv-slot:disabled { cursor: default; }
+.fmv-slot:not(.filled):hover { box-shadow: inset 0 0 0 3px rgba(255,255,255,0.35); }
+.fmv-board.holding { cursor: grabbing; }
+.fmv-board.holding .fmv-slot:not(.filled) { box-shadow: inset 0 0 0 3px rgba(255,255,255,0.25); }
+.fmv-board.holding .fmv-slot:not(.filled):hover { box-shadow: inset 0 0 0 4px rgba(255,238,136,0.9), 0 0 30px rgba(255,238,136,0.5); }
+.fmv-hand {
+  position: absolute;
+  display: none;
+  width: 160px;
+  height: 160px;
+  object-fit: contain;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  filter: drop-shadow(0 12px 24px rgba(0,0,0,0.6));
+  opacity: 0.9;
+}
+.fmv-board.holding .fmv-hand.on { display: block; }
 .fmv-inventory { z-index: 8; }
 .fmv-bag { z-index: 9; }
 .fmv-say { z-index: 10; }

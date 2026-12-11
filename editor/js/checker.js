@@ -36,7 +36,7 @@ window.Studio.checker = (() => {
     }
     if (s.type === 'logic') { s.branches.forEach(b => add(b.target)); add(s.otherwise); }
     if (s.type === 'deduction') add(s.end.target);
-    if (s.type === 'closeup' && s.whenClosed.action === 'goto') add(s.whenClosed.target);
+    if ((s.type === 'closeup' || s.type === 'puzzle') && s.whenClosed.action === 'goto') add(s.whenClosed.target);
     return { out, gives };
   }
 
@@ -87,7 +87,7 @@ window.Studio.checker = (() => {
         return;
       }
       const { out } = exits(s);
-      if (!out.size && s.type !== 'closeup' && s.type !== 'logic') {
+      if (!out.size && !['closeup', 'puzzle', 'logic'].includes(s.type)) {
         say('info', 'An ending: there’s no way on from here.', atScene(s));
       }
       // Choices that might all be hidden, with nothing else to move the player on
@@ -165,6 +165,7 @@ window.Studio.checker = (() => {
       if (s.music.action === 'play') use(s.music.file, at);
       s.hotspots.forEach(h => {
         use(h.image, at);
+        use(h.layer, at);   // puzzle slots
         if (h.hoverMode === 'own') use(h.hoverSound, at);
         if (h.clickMode === 'own') use(h.clickSound, at);
       });

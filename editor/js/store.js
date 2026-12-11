@@ -106,6 +106,7 @@ window.Studio.store = (() => {
   //   'deduction'  a run of questions; the answers can be remembered and scored
   //   'logic'      never seen by the player: checks conditions and sends them on
   //   'gallery'    a video wall: clips as tiles or a grid, each playing when hovered
+  //   'puzzle'     a board with slots for items, opened over whatever scene the player is in
   // Every scene carries every field so switching code paths never hits a missing one;
   // each type simply ignores the fields it doesn't use.
   function emptyScene(name, x, y, type) {
@@ -113,11 +114,11 @@ window.Studio.store = (() => {
     return {
       id:   uid('scene'),
       name: name || 'New scene',
-      type: ['hotspots', 'closeup', 'deduction', 'logic', 'gallery'].includes(type) ? type : 'video',
+      type: ['hotspots', 'closeup', 'deduction', 'logic', 'gallery', 'puzzle'].includes(type) ? type : 'video',
       transition:  { type: 'default', seconds: 0.6 },   // 'default' = use the project's
       x: x || 0,
       y: y || 0,
-      media:       { type: hotspots || type === 'deduction' ? 'image' : 'video', file: '', loop: type === 'deduction', muted: false, fit: hotspots ? 'cover' : 'contain' },   // type: 'video' | 'image' | 'none'
+      media:       { type: hotspots || type === 'deduction' || type === 'puzzle' ? 'image' : 'video', file: '', loop: type === 'deduction', muted: false, fit: hotspots ? 'cover' : 'contain' },   // type: 'video' | 'image' | 'none'
       whenEnds:    { action: 'stay', target: '' },                          // action: 'stay' | 'goto'
       showChoices: { at: 'end', seconds: 2 },                               // at: 'start' | 'time' | 'end'
       choiceMode:  'now',   // 'now' = go as soon as a choice is clicked | 'end' = wait for the video to finish
@@ -126,6 +127,11 @@ window.Studio.store = (() => {
       music:       { action: 'continue', file: '', loop: true, volume: 1 }, // action: 'continue' | 'play' | 'stop'
       actions:     [],   // run when the scene starts — see "Actions" below
       hotspots:    [],   // [{ id, name, image, x, y, w, h, condition, actions }]
+                         // In a puzzle these are its slots: the areas items can be put in. Each slot also has
+                         //   item   the item that goes there
+                         //   layer  optional: a picture the same size as the board, showing the item in place.
+                         //          Shown instead of the item's own picture; later layers cover earlier ones,
+                         //          which is how things that overlap (sticks across a pentagram) are drawn.
       // Video wall only:
       tiles:       [],   // [{ id, label, video, poster, from (seconds), cols, rows (grid spans), condition, actions }]
       wall: {
@@ -135,9 +141,9 @@ window.Studio.store = (() => {
         dim: 0.45, grey: true, zoom: 1.06,               // how tiles look until they're hovered
         sound: false, labels: true,
       },
-      inventory:   true, // point-and-click and close-up: show the inventory button here
+      inventory:   true, // point-and-click, close-up and puzzle: show the inventory button here
       subtitles:   { file: '', cues: [] },   // video scenes: the .srt/.vtt it came from, and its lines [{ start, end, text }] in seconds
-      uses:        [],   // point-and-click and close-up: [{ id, item, actions }] — what using an item here does
+      uses:        [],   // point-and-click, close-up and puzzle: [{ id, item, actions }] — what using an item here does
       // Close-up only:
       pages:       [],   // [{ id, image }] — the pictures, in order
       pageClick:   'next',   // clicking the picture: 'next' (turn to the next, close after the last) | 'close' | 'none' | 'actions'
@@ -145,7 +151,15 @@ window.Studio.store = (() => {
       linger: { enabled: false, seconds: 5, once: true, actions: [] },   // after looking for a while, run these
       // Each picture can also hold clues: pages[i].clues = [{ id, name, x, y, w, h (% of the picture), once, actions }]
       magnifier:   { enabled: true, zoom: 3, size: 300 },
+      // Close-up and puzzle:
       whenClosed:  { action: 'back', target: '' },   // 'back' to the scene underneath | 'goto'
+      // Puzzle only (the board is media.file; the slots are in hotspots):
+      puzzle: {
+        ordered:   false,   // the slots must be filled in their listed order (for things that overlap, like sticks)
+        wrongText: '',      // said when every slot is full but in the wrong order
+        lock:      true,    // once solved, pieces can't be taken back off
+      },
+      solvedActions: [],   // run once, when every slot holds its item (in order, if that matters)
       // Deduction only:
       questions:   [],   // [{ id, text, variable, answers: [{ id, label, correct, condition }] }]
       end: {             // after the last question
@@ -209,7 +223,13 @@ window.Studio.store = (() => {
   }
 
   function emptyHotspot(name) {
-    return Object.assign({ id: uid('hotspot'), name: name || 'Hotspot', image: '', x: 760, y: 390, w: 400, h: 300, condition: null, actions: [] }, hotspotSounds());
+    return Object.assign({ id: uid('hotspot'), name: name || 'Hotspot', image: '', x: 760, y: 390, w: 400, h: 300, condition: null, actions: [] },
+      hotspotSounds(), slotFields());
+  }
+
+  /** What a hotspot needs to work as a puzzle slot (other scene types ignore these). */
+  function slotFields() {
+    return { item: '', layer: '' };
   }
 
   /** A hotspot's sounds: each is 'default' (the project's), 'none', or 'own' (its own file). */
@@ -253,10 +273,10 @@ window.Studio.store = (() => {
     g.desktop   = Object.assign({ icon: '', fullscreen: false }, g.desktop);
     g.scenes    = (g.scenes || []).map(s => {
       const d = emptyScene(s.name, s.x, s.y, s.type);
-      ['media', 'whenEnds', 'showChoices', 'timer', 'music', 'transition', 'magnifier', 'whenClosed', 'end', 'linger', 'wall', 'subtitles'].forEach(k => { s[k] = Object.assign(d[k], s[k]); });
+      ['media', 'whenEnds', 'showChoices', 'timer', 'music', 'transition', 'magnifier', 'whenClosed', 'end', 'linger', 'wall', 'subtitles', 'puzzle'].forEach(k => { s[k] = Object.assign(d[k], s[k]); });
       const scene = Object.assign(d, s);
       scene.actions.forEach(a => { a.type = a.type || 'set'; });   // projects from before actions had types
-      scene.hotspots = scene.hotspots.map(h => Object.assign(hotspotSounds(), h));
+      scene.hotspots = scene.hotspots.map(h => Object.assign(hotspotSounds(), slotFields(), h));
       scene.pages.forEach(pg => { pg.clues = pg.clues || []; });
       return scene;
     });
@@ -325,7 +345,7 @@ window.Studio.store = (() => {
     game = JSON.parse(history[i]);
     if (!scene(selected)) selected = null;
     if (!hotspot(selectedHotspot)) selectedHotspot = null;
-    if (!selected || scene(selected).type !== 'hotspots') view = 'map';
+    if (!selected || !hasStage(scene(selected))) view = 'map';
     scheduleSave();
     emit('reset');
   }
@@ -355,11 +375,14 @@ window.Studio.store = (() => {
     emit('select');
   }
 
-  /** Switch between the story map and arranging a point-and-click scene. */
+  /** Scenes laid out on the stage: point-and-click scenes (their hotspots) and puzzles (their slots). */
+  const hasStage = s => !!s && (s.type === 'hotspots' || s.type === 'puzzle');
+
+  /** Switch between the story map and arranging a point-and-click scene or puzzle. */
   function setView(next, sceneId) {
     if (sceneId) selected = sceneId;
     const s = scene(selected);
-    view = next === 'stage' && s && s.type === 'hotspots' ? 'stage' : 'map';
+    view = next === 'stage' && hasStage(s) ? 'stage' : 'map';
     selectedHotspot = null;
     emit('select');
   }
@@ -373,7 +396,7 @@ window.Studio.store = (() => {
   }
 
   function addScene(x, y, name, type) {
-    const base = name || { hotspots: 'New place', closeup: 'New close-up', deduction: 'Questions', logic: 'Check', gallery: 'Video wall' }[type] || 'New scene';
+    const base = name || { hotspots: 'New place', closeup: 'New close-up', deduction: 'Questions', logic: 'Check', gallery: 'Video wall', puzzle: 'New puzzle' }[type] || 'New scene';
     const s = emptyScene(uniqueName(base), Math.round(x), Math.round(y), type);
     game.scenes.push(s);
     if (!game.startScene) game.startScene = s.id;
@@ -397,6 +420,7 @@ window.Studio.store = (() => {
     copy.branches.forEach(b => { b.id = uid('branch'); });
     copy.pages.forEach(p => { p.id = uid('page'); });
     copy.clickActions.forEach(a => { a.id = uid('action'); });
+    copy.solvedActions.forEach(a => { a.id = uid('action'); });
     copy.pages.forEach(pg => (pg.clues || []).forEach(c => { c.id = uid('clue'); }));
     game.scenes.push(copy);
     return copy;
@@ -432,6 +456,7 @@ window.Studio.store = (() => {
     s.tiles.forEach(t => add(t.actions));
     s.uses.forEach(u => add(u.actions));
     add(s.clickActions);
+    add(s.solvedActions);
     add(s.linger.actions);
     s.pages.forEach(pg => (pg.clues || []).forEach(c => add(c.actions)));
     return lists;
@@ -484,7 +509,10 @@ window.Studio.store = (() => {
   /** Remove an item along with any action or condition that used it. */
   function deleteItem(id) {
     game.items = game.items.filter(i => i.id !== id);
-    game.scenes.forEach(s => { s.uses = s.uses.filter(u => u.item !== id); });
+    game.scenes.forEach(s => {
+      s.uses = s.uses.filter(u => u.item !== id);
+      s.hotspots.forEach(h => { if (h.item === id) h.item = ''; });   // puzzle slots it went in
+    });
     prune(a => (a.type === 'give' || a.type === 'take') && a.item === id, c => !!c && c.item === id);
   }
 
@@ -572,6 +600,23 @@ window.Studio.store = (() => {
       if (s.clickActions.some(badAction)) out.push('“When the picture is clicked” has an unfinished action');
       return out;
     }
+    if (s.type === 'puzzle') {
+      if (!s.media.file) out.push('No board picture chosen');
+      if (!s.hotspots.length) out.push('No slots yet');
+      const wanted = new Set();
+      s.hotspots.forEach(slot => {
+        const item = game.items.find(i => i.id === slot.item);
+        if (!item) out.push(`Slot “${slot.name}” has no item chosen`);
+        else if (wanted.has(item.id)) out.push(`“${item.name}” goes in more than one slot, but the player only ever has one`);
+        else if (!slot.layer && !item.image) out.push(`“${item.name}” has no picture, so it can’t be seen in slot “${slot.name}”`);
+        if (item) wanted.add(item.id);
+      });
+      if (!s.solvedActions.length) out.push('Nothing happens when it’s solved');
+      else if (s.solvedActions.some(badAction)) out.push('“When it’s solved” has an unfinished action');
+      if (s.whenClosed.action === 'goto' && !s.whenClosed.target) out.push('“When closed” doesn’t lead anywhere');
+      if (s.actions.some(badAction)) out.push('“When this scene starts” has an unfinished action');
+      return out;
+    }
     if (s.type === 'hotspots') {
       if (!s.media.file) out.push('No background chosen');
       if (!s.hotspots.length) out.push('Nothing to click on yet');
@@ -604,7 +649,7 @@ window.Studio.store = (() => {
     uid, emptyGame, on, load, touch, commit, saveNow,
     undo: () => step(-1),
     redo: () => step(1),
-    scene, select, hotspot, selectHotspot, setView,
+    scene, select, hotspot, selectHotspot, setView, hasStage,
     addScene, duplicateScene, deleteScene, addChoice, addHotspot, emptyAction,
     addVariable, deleteVariable, addItem, deleteItem, problems, parseSubtitles, describe, firstCondition, sceneActionLists,
   };

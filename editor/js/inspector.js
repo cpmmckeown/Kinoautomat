@@ -71,10 +71,11 @@ window.Studio.inspector = (() => {
     if (formScene !== st.selected) { cluePage = null; clueId = null; formScene = st.selected; }
     root.innerHTML = '';
     const form = (
-      hotspot ? hotspotForm(scene, hotspot)
+      hotspot ? (scene.type === 'puzzle' ? slotForm(scene, hotspot) : hotspotForm(scene, hotspot))
       : !scene ? projectForm()
       : scene.type === 'hotspots' ? placeForm(scene)
       : scene.type === 'closeup' ? closeupForm(scene)
+      : scene.type === 'puzzle' ? puzzleForm(scene)
       : scene.type === 'deduction' ? deductionForm(scene)
       : scene.type === 'logic' ? logicForm(scene)
       : scene.type === 'gallery' ? wallForm(scene)
@@ -910,6 +911,99 @@ window.Studio.inspector = (() => {
       musicSection(s),
       startSection(s),
       foot(s),
+    ];
+  }
+
+  // ── Puzzle ───────────────────────────────────────────────────
+  // A board picture with slots (kept in s.hotspots, so the stage can arrange them). Each slot takes one item.
+  function puzzleForm(s) {
+    const st = store();
+    const m = s.media;
+    const p = s.puzzle;
+    const end = s.whenClosed;
+    const stage = window.Studio.stage;
+    const itemName = id => (st.game.items.find(i => i.id === id) || {}).name;
+
+    const slots = s.hotspots.map((slot, i) => h('div', { class: 'card-row' },
+      p.ordered ? h('span', { class: 'page-no' }, String(i + 1)) : null,
+      h('button', { class: 'list-name', onclick: () => { st.setView('stage'); st.selectHotspot(slot.id); } },
+        (slot.name || 'Slot') + (itemName(slot.item) ? ` — ${itemName(slot.item)}` : ' — no item yet')),
+      ...listButtons(s.hotspots, i, 'Delete this slot')));
+
+    return [
+      ...head(s, 'Puzzle'),
+      hint('A board with slots. The player finds the pieces, then picks each one from their inventory and clicks the slot it goes in. It opens over the scene they’re in, like a close-up.'),
+
+      st.view === 'stage' ? null
+        : h('button', { class: 'primary wide', onclick: () => st.setView('stage') }, 'Arrange this puzzle'),
+
+      section('Board',
+        filePicker('image', m.file, v => { m.type = 'image'; m.file = v; }),
+        fillCheck(m),
+        hint('The picture the pieces go on: an empty frame, an altar, a map. A 1920 × 1080 picture fits the screen exactly.')),
+
+      section('Slots',
+        ...slots,
+        h('button', { class: 'add', onclick: () => stage.addArea(s) }, '+ Slot'),
+        hint('A slot is an area of the board that one item goes in. Pick the item for each slot, then place it on the stage.')),
+
+      section('Solving it',
+        checkbox('The order matters', p.ordered, v => { p.ordered = v; }, 'structure'),
+        p.ordered ? hint('The slots must be filled from the first in the list to the last. Pieces put in later are drawn on top, so for things that overlap, give each slot a picture of its piece in place (choose the slot to set it).') : null,
+        p.ordered ? textInput(p.wrongText, v => { p.wrongText = v; }, { placeholder: 'What to say when it’s full but in the wrong order (“Nothing happens.”)' }) : null,
+        checkbox('Once it’s solved, the pieces stay put', p.lock, v => { p.lock = v; })),
+
+      section('When it’s solved',
+        ...actionList(s, s.solvedActions, ['message', 'sound', 'set', 'give', 'take', 'goto', 'close', 'if']),
+        hint('Happens once, when every slot holds its item. For example: play a sound, show “The portal opens!”, then go to the next scene.')),
+
+      section('When it’s closed',
+        select([['back', 'Go back to where the player was'], ['goto', 'Go to another scene']], end.action, v => { end.action = v; }, 'structure'),
+        end.action === 'goto' ? row('Go to', sceneSelect(s, end.target, v => { end.target = v; })) : null),
+
+      inventorySection(s),
+      usesSection(s),
+      musicSection(s),
+      startSection(s),
+      foot(s),
+    ];
+  }
+
+  function slotForm(s, slot) {
+    const st = store();
+    const stage = window.Studio.stage;
+    const i = s.hotspots.indexOf(slot);
+    const item = st.game.items.find(x => x.id === slot.item);
+
+    const pos = {};
+    const box = (key, label, min) => {
+      pos[key] = numberInput(slot[key], v => { slot[key] = Math.max(min, Math.round(v)); }, { min: min === 0 ? null : min });
+      return h('label', { class: 'pos' }, h('span', null, label), pos[key]);
+    };
+    const position = h('div', { class: 'pos-grid' }, box('x', 'Left', 0), box('y', 'Top', 0), box('w', 'Width', 10), box('h', 'Height', 10));
+    positionInputs = pos;
+
+    return [
+      h('div', { class: 'inspector-head' },
+        h('span', { class: 'eyebrow' }, s.puzzle.ordered ? `Slot ${i + 1} of ${s.hotspots.length}` : 'Slot'),
+        h('button', { class: 'link', onclick: () => st.selectHotspot(null) }, '← ' + s.name)),
+      textInput(slot.name, v => { slot.name = v; }, { class: 'title-input', placeholder: 'Slot name' }),
+
+      section('What goes here',
+        itemSelect(slot.item, v => { slot.item = v; }, { name: slot.name }),
+        hint('The player picks this item from their inventory, then clicks this slot to put it in. Remember to hide the item somewhere for them to find, with “Give the player an item”.')),
+
+      section('Picture of it in place',
+        filePicker('image', slot.layer, v => { slot.layer = v; }, { optional: true, empty: item && item.image ? 'The item’s own picture, fitted to the slot' : 'None yet' }),
+        hint('Optional. A picture the same size as the board, see-through except for this piece, drawn exactly where it sits. Use it for pieces that overlap or lie at an angle, like sticks across a pentagram.')),
+
+      section('Position', position,
+        hint('The area the player clicks, measured on a 1920 × 1080 screen. Drag it on the stage, or nudge with the arrow keys.')),
+
+      h('div', { class: 'inspector-foot' },
+        h('button', { disabled: i === s.hotspots.length - 1, onclick: () => move(s.hotspots, i, 1) }, s.puzzle.ordered ? 'Later in the order' : 'Move down the list'),
+        h('button', { disabled: i === 0, onclick: () => move(s.hotspots, i, -1) }, s.puzzle.ordered ? 'Earlier in the order' : 'Move up the list'),
+        h('button', { class: 'danger', onclick: () => stage.removeHotspot(slot.id) }, 'Delete')),
     ];
   }
 

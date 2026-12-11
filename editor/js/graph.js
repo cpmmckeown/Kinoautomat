@@ -199,6 +199,9 @@ window.Studio.graph = (() => {
         gotos(s.clickActions).forEach(a => push(s, a.target, 'choice', 'clicked'));
         gotos(s.linger.actions).forEach(a => push(s, a.target, 'choice', 'after a while'));
         s.pages.forEach(pg => (pg.clues || []).forEach(c => gotos(c.actions).forEach(a => push(s, a.target, 'choice', c.name || 'clue'))));
+      } else if (s.type === 'puzzle') {
+        if (s.whenClosed.action === 'goto') push(s, s.whenClosed.target, 'end', 'when closed');
+        gotos(s.solvedActions).forEach(a => push(s, a.target, 'end', 'solved'));
       } else if (s.type === 'gallery') {
         s.tiles.forEach((t, i) => gotos(t.actions).forEach(a => push(s, a.target, 'choice', t.label || `video ${i + 1}`)));
         s.choices.forEach(c => push(s, c.target, 'choice', c.label || '…'));
@@ -371,7 +374,7 @@ window.Studio.graph = (() => {
       ctx.textBaseline = 'middle';
       const hint = s.type === 'closeup' ? (s.pages.some(p => p.image) ? '…' : 'No picture yet')
         : s.media.type === 'none' ? 'No picture' : s.media.file ? '…'
-        : s.type === 'hotspots' ? 'No background yet' : `No ${s.media.type} yet`;
+        : s.type === 'hotspots' ? 'No background yet' : s.type === 'puzzle' ? 'No board yet' : `No ${s.media.type} yet`;
       ctx.fillText(hint, s.x + NODE_W / 2, s.y + THUMB_H / 2);
     }
     ctx.restore();
@@ -387,6 +390,7 @@ window.Studio.graph = (() => {
     if (st.game.startScene === s.id) badge(s.x + 8, s.y + 8, 'START', C.accent, '#1b1b1f');
     if (s.type === 'hotspots') badge(s.x + 8, s.y + THUMB_H - 26, 'POINT & CLICK', 'rgba(20,20,24,0.85)', C.text);
     if (s.type === 'closeup')  badge(s.x + 8, s.y + THUMB_H - 26, 'CLOSE-UP', 'rgba(20,20,24,0.85)', C.text);
+    if (s.type === 'puzzle')   badge(s.x + 8, s.y + THUMB_H - 26, 'PUZZLE', 'rgba(20,20,24,0.85)', C.text);
     if (s.type === 'deduction') badge(s.x + 8, s.y + THUMB_H - 26, 'QUESTIONS', 'rgba(20,20,24,0.85)', C.text);
     if (s.type === 'gallery')  badge(s.x + 8, s.y + THUMB_H - 26, 'VIDEO WALL', 'rgba(20,20,24,0.85)', C.text);
     if (s.type === 'logic')    badge(s.x + 8, s.y + THUMB_H - 26, 'LOGIC', 'rgba(20,20,24,0.85)', C.logic);
@@ -560,6 +564,8 @@ window.Studio.graph = (() => {
           actions: [Object.assign(st.emptyAction('goto'), { target: target.id })] });
       } else if (from.type === 'deduction') {
         from.end.target = target.id;
+      } else if (from.type === 'puzzle') {   // where solving it takes the player
+        from.solvedActions.push(Object.assign(st.emptyAction('goto'), { target: target.id }));
       } else if (from.type === 'closeup') {   // where the player goes when they close it
         from.whenClosed = { action: 'goto', target: target.id };
       } else if (from.type === 'hotspots') {   // a new clickable area that leads there; arrange it on the stage
@@ -579,7 +585,7 @@ window.Studio.graph = (() => {
     const { sx, sy } = eventPos(e);
     const p = toWorld(sx, sy);
     const node = nodeAt(p);
-    if (node) { if (node.type === 'hotspots') store().setView('stage', node.id); return; }
+    if (node) { if (store().hasStage(node)) store().setView('stage', node.id); return; }
     newSceneAt(p.x - NODE_W / 2, p.y - NODE_H / 2);
   }
 
@@ -663,7 +669,7 @@ window.Studio.graph = (() => {
     const items = [];
     if (node) {
       store().select(node.id);
-      if (node.type === 'hotspots') items.push(['Arrange this scene', () => store().setView('stage', node.id)]);
+      if (store().hasStage(node)) items.push([node.type === 'puzzle' ? 'Arrange this puzzle' : 'Arrange this scene', () => store().setView('stage', node.id)]);
       if (store().game.startScene !== node.id) {
         items.push(['Make this the start scene', () => { store().game.startScene = node.id; store().commit('structure'); }]);
       }
@@ -673,6 +679,7 @@ window.Studio.graph = (() => {
       items.push(['New video scene here', () => newSceneAt(p.x - NODE_W / 2, p.y - NODE_H / 2)]);
       items.push(['New point-and-click scene here', () => newSceneAt(p.x - NODE_W / 2, p.y - NODE_H / 2, 'hotspots')]);
       items.push(['New close-up here', () => newSceneAt(p.x - NODE_W / 2, p.y - NODE_H / 2, 'closeup')]);
+      items.push(['New puzzle here', () => newSceneAt(p.x - NODE_W / 2, p.y - NODE_H / 2, 'puzzle')]);
       items.push(['New questions scene here', () => newSceneAt(p.x - NODE_W / 2, p.y - NODE_H / 2, 'deduction')]);
       items.push(['New logic scene here', () => newSceneAt(p.x - NODE_W / 2, p.y - NODE_H / 2, 'logic')]);
       items.push(['New video wall here', () => newSceneAt(p.x - NODE_W / 2, p.y - NODE_H / 2, 'gallery')]);
@@ -727,6 +734,10 @@ window.Studio.graph = (() => {
     if (onto && onto.type === 'gallery') {
       media.filter(m => m.kind === 'video').forEach(m => onto.tiles.push({ id: st.uid('tile'), label: m.name, video: m.file, poster: '',
         from: 0, cols: 1, rows: 1, condition: null, actions: [] }));
+      st.select(onto.id);
+    } else if (onto && onto.type === 'puzzle') {   // a picture becomes the board
+      const pic = media.find(m => m.kind === 'image');
+      if (pic) { onto.media.type = 'image'; onto.media.file = pic.file; }
       st.select(onto.id);
     } else if (onto && onto.type === 'closeup') {
       media.filter(m => m.kind === 'image').forEach(m => onto.pages.push({ id: st.uid('page'), image: m.file }));

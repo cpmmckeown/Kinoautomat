@@ -15,6 +15,9 @@
  *   deduction a run of questions over a background; answers can be remembered and scored
  *   logic     never shown: checks conditions and passes the player straight on
  *   gallery   a "video wall": several clips laid out as tiles or a grid, each playing when hovered
+ *   puzzle    a board with slots that items from the inventory go into, laid over the scene
+ *             underneath like a close-up; when every slot is filled (in order, if that matters)
+ *             its "when solved" actions run
  */
 (function () {
   'use strict';
@@ -62,8 +65,10 @@
       this.pendingTarget = null;   // a choice made in "wait for the video to finish" mode
       this.items   = [];           // ids of items being carried, in pick-up order
       this.found   = new Set();    // every item ever picked up (even if since used up)
-      this.closeup = null;         // id of the close-up scene that's open over the current scene
+      this.closeup = null;         // id of the close-up (or puzzle) scene that's open over the current scene
       this.pageAt  = {};           // close-up scene id → which of its pictures is showing
+      this.placed  = {};           // puzzle scene id → ids of its filled slots, in the order they were filled
+      this.holding = null;         // id of the item picked out of the inventory to put in a puzzle slot
       this.tr      = { type: 'cut', ms: 0 };   // the transition into the current scene
       this.fadeUntil = 0;
       this.whenArrived = null;     // run once the new scene's picture is actually on screen
@@ -112,7 +117,20 @@
       this.lensMarks = el('div', 'fmv-lens-marks');
       this.lensEl.appendChild(this.lensMarks);
       this.closeBox.append(this.closePic, this.marksEl, this.lensEl);
-      this.closeEl.append(this.closeBox, this.closeX);
+      // A puzzle's board fills the screen: its picture, the pieces put in so far, and the slots to click on top
+      this.boardEl   = el('div', 'fmv-board');
+      this.boardPic  = el('img', 'fmv-board-pic');
+      this.boardPic.alt = '';
+      this.boardPic.draggable = false;
+      this.piecesEl  = el('div', 'fmv-pieces');
+      this.slotsEl   = el('div', 'fmv-slots');
+      this.handEl    = el('img', 'fmv-hand');   // the item being held follows the mouse
+      this.handEl.alt = '';
+      this.handEl.draggable = false;
+      this.boardEl.append(this.boardPic, this.piecesEl, this.slotsEl, this.handEl);
+      this.boardEl.addEventListener('click', e => { if (!e.target.closest('.fmv-slot')) this._letGo(); });
+      this.boardEl.addEventListener('pointermove', e => this._moveHand(e));
+      this.closeEl.append(this.closeBox, this.boardEl, this.closeX);
       this.closeEl.addEventListener('click', e => { if (e.target === this.closeEl) this._closeCloseup(); });
       this.closeX.addEventListener('click', () => this._closeCloseup());
       this.closePic.addEventListener('click', () => this._clickCloseup());
@@ -138,6 +156,7 @@
       this.items = [];
       this.found = new Set();
       this.pageAt = {};
+      this.placed = {};
       this.noticed = new Set();
       this._blank();
       (this.game.variables || []).forEach(v => { this.vars[v.id] = this._typed(v, v.value); });
@@ -148,7 +167,7 @@
 
     goTo(id) {
       const scene = this._scene(id);
-      if (scene && scene.type === 'closeup') { this._openCloseup(scene); return; }
+      if (scene && (scene.type === 'closeup' || scene.type === 'puzzle')) { this._openCloseup(scene); return; }
       if (scene && scene.type === 'logic')   { this._decide(scene); return; }
       this.hops = 0;
 
@@ -625,7 +644,7 @@
           case 'goto': {
             const target = this._scene(a.target);
             this.goTo(a.target);
-            if (target && target.type === 'closeup') break;   // a close-up opens over this scene, so carry on
+            if (target && (target.type === 'closeup' || target.type === 'puzzle')) break;   // it opens over this scene, so carry on
             return true;
           }
         }
@@ -868,7 +887,7 @@
 
     _renderBag(scene) {
       const inv = this.game.inventory || {};
-      const show = !!scene && (scene.type === 'hotspots' || scene.type === 'closeup') && scene.inventory !== false
+      const show = !!scene && ['hotspots', 'closeup', 'puzzle'].includes(scene.type) && scene.inventory !== false
         && (this.game.items || []).length > 0;
       if (!show) {
         this.bagEl.className = 'fmv-bag';
@@ -929,12 +948,18 @@
 
     /**
      * An item was clicked in the inventory. In order of preference:
-     *   1. the scene has a rule for using that item here → run it
-     *   2. the item has a close-up → look at it
-     *   3. otherwise just say its description
+     *   1. a puzzle is open with a slot for it → hold it, ready to put in
+     *   2. the scene has a rule for using that item here → run it
+     *   3. the item has a close-up → look at it
+     *   4. otherwise just say its description
      */
     _useItem(item) {
       const scene = this._active();
+      if (scene && scene.type === 'puzzle' && !this._solved(scene) && (scene.hotspots || []).some(s => s.item === item.id)) {
+        this._toggleInventory(false);
+        this._hold(item);
+        return;
+      }
       const rule = ((scene && scene.uses) || []).find(u => u.item === item.id);
       if (rule) {
         this._toggleInventory(false);
@@ -986,6 +1011,9 @@
     _renderCloseup() {
       const scene = this._scene(this.closeup);
       if (!scene) return;
+      this.closeEl.classList.add('on');
+      this.closeEl.classList.toggle('puzzle', scene.type === 'puzzle');
+      if (scene.type === 'puzzle') { this.closeEl.classList.remove('empty'); this._renderBoard(scene); return; }
       const pages = this._pages(scene);
       const at = Math.min(this.pageAt[scene.id] || 0, pages.length - 1);
       const mag = scene.magnifier || {};
@@ -1052,7 +1080,8 @@
       const held = this.heldVideo;
       this.closeup = null;
       this.heldVideo = null;
-      this.closeEl.classList.remove('on');
+      this._letGo();
+      this.closeEl.classList.remove('on', 'puzzle');
       this.lensEl.classList.remove('on');
       clearTimeout(this.lingerTimer);
       this._light(null);
@@ -1067,6 +1096,129 @@
       this._renderHotspots(under);
       this._renderBag(under);
       if (under && this.opts.onScene) this.opts.onScene(under.id);
+    }
+
+    // ── Puzzles ────────────────────────────────────────────────
+    // A puzzle opens over the scene like a close-up. Its slots are hotspots that each take one item:
+    // the player picks the item from their inventory (it's then "held"), and clicks its slot to put it in.
+    // Clicking a filled slot takes the item back. Pieces are drawn in the order they were put in, so a
+    // later one covers an earlier one, which is how overlapping things (sticks on a pentagram) work.
+
+    _solved(scene) { return !!this.noticed && this.noticed.has('solved:' + scene.id); }
+
+    _renderBoard(scene) {
+      const placed = this.placed[scene.id] || [];
+      const fit = (scene.media || {}).fit || 'contain';
+      const file = (scene.media || {}).file;
+      if (file) {
+        const url = this._url(file);
+        if (this.boardPic.getAttribute('src') !== url) this.boardPic.src = url;
+      } else {
+        this.boardPic.removeAttribute('src');
+      }
+      this.boardPic.style.objectFit = fit;
+      const solved = this._solved(scene);
+      const locked = solved && (scene.puzzle || {}).lock !== false;
+      this.boardEl.classList.toggle('solved', solved);
+      this.boardEl.classList.toggle('holding', !!this.holding);
+
+      const box = (e, s) => Object.assign(e.style, { left: s.x + 'px', top: s.y + 'px', width: s.w + 'px', height: s.h + 'px' });
+      this.piecesEl.innerHTML = '';
+      placed.forEach(id => {
+        const slot = (scene.hotspots || []).find(s => s.id === id);
+        const item = slot && this._item(slot.item);
+        if (!slot || !item) return;
+        const img = el('img', slot.layer ? 'fmv-piece layer' : 'fmv-piece');
+        img.alt = '';
+        img.draggable = false;
+        img.src = this._url(slot.layer || item.image || '');
+        if (slot.layer) img.style.objectFit = fit;   // the same size as the board, so it lines up with it
+        else box(img, slot);
+        if (item.image || slot.layer) this.piecesEl.appendChild(img);
+      });
+
+      this.slotsEl.innerHTML = '';
+      (scene.hotspots || []).forEach(slot => {
+        const filled = placed.includes(slot.id);
+        const b = el('button', 'fmv-slot' + (filled ? ' filled' : ''));
+        b.setAttribute('aria-label', slot.name || 'Slot');
+        b.disabled = filled && locked;
+        box(b, slot);
+        b.addEventListener('click', () => this._clickSlot(scene, slot));
+        this.slotsEl.appendChild(b);
+      });
+    }
+
+    /** Pick an item out of the inventory, ready to put it in a slot. */
+    _hold(item) {
+      this.holding = item.id;
+      this.handEl.src = item.image ? this._url(item.image) : '';
+      this.handEl.classList.toggle('on', !!item.image);
+      const scene = this._active();
+      if (scene && scene.type === 'puzzle') this._renderBoard(scene);
+      this._say(`Where does ${item.name} go?`);
+    }
+
+    /** Put the held item back (it never left the inventory). */
+    _letGo() {
+      if (!this.holding) return;
+      this.holding = null;
+      this.handEl.classList.remove('on');
+      this.boardEl.classList.remove('holding');
+    }
+
+    _moveHand(e) {
+      if (!this.holding) return;
+      const r = this.boardEl.getBoundingClientRect();
+      if (!r.width) return;
+      const k = this.boardEl.offsetWidth / r.width;   // screen pixels → stage pixels
+      this.handEl.style.left = (e.clientX - r.left) * k + 'px';
+      this.handEl.style.top  = (e.clientY - r.top)  * k + 'px';
+    }
+
+    _clickSlot(scene, slot) {
+      const placed = this.placed[scene.id] = this.placed[scene.id] || [];
+      const filled = placed.includes(slot.id);
+      if (this.holding) {
+        if (filled) { this._say('There’s already something there.'); return; }
+        if (slot.item !== this.holding) { this._say('That doesn’t go there.'); return; }
+        // In it goes
+        this.items = this.items.filter(i => i !== slot.item);
+        placed.push(slot.id);
+        this._letGo();
+        this._renderBoard(scene);
+        this._checkPuzzle(scene);
+        return;
+      }
+      if (filled) {
+        if (this._solved(scene) && (scene.puzzle || {}).lock !== false) return;
+        // Take it back out
+        placed.splice(placed.indexOf(slot.id), 1);
+        if (this._item(slot.item) && !this.items.includes(slot.item)) this.items.push(slot.item);
+        this.bagEl.classList.remove('pulse');
+        void this.bagEl.offsetWidth;
+        this.bagEl.classList.add('pulse');
+        this._renderBoard(scene);
+        this._renderBag(scene);
+      }
+    }
+
+    /** Every slot full? Then it's solved, unless the order matters and it's wrong. */
+    _checkPuzzle(scene) {
+      if (this._solved(scene)) return;
+      const slots = scene.hotspots || [];
+      const placed = this.placed[scene.id] || [];
+      if (!slots.length || !slots.every(s => placed.includes(s.id))) return;
+      const p = scene.puzzle || {};
+      if (p.ordered && !slots.every((s, i) => placed[i] === s.id)) {
+        this._say(p.wrongText || 'Nothing happens.');
+        return;
+      }
+      if (!this.noticed) this.noticed = new Set();
+      this.noticed.add('solved:' + scene.id);
+      this._renderBoard(scene);
+      if (this._run(scene.solvedActions)) return;
+      if (this.closeup === scene.id) this._renderBag(scene);
     }
 
     /**
@@ -1382,10 +1534,10 @@
     _saveKey() { return 'fmv-save:' + (this.game.id || this.game.title || 'game'); }
 
     _autosave(scene) {
-      if (!this._savesOn() || scene.type === 'logic' || scene.type === 'closeup') return;
+      if (!this._savesOn() || ['logic', 'closeup', 'puzzle'].includes(scene.type)) return;
       const save = {
         scene: scene.id, vars: this.vars, items: this.items, found: [...this.found],
-        pageAt: this.pageAt, noticed: [...(this.noticed || [])], music: this.musicSpec, at: Date.now(),
+        pageAt: this.pageAt, placed: this.placed, noticed: [...(this.noticed || [])], music: this.musicSpec, at: Date.now(),
       };
       try { localStorage.setItem(this._saveKey(), JSON.stringify(save)); } catch (e) { /* storage full or blocked: play on */ }
     }
@@ -1412,6 +1564,7 @@
       this.items  = (save.items || []).filter(id => this._item(id));
       this.found  = new Set(save.found || []);
       this.pageAt = save.pageAt || {};
+      this.placed = save.placed || {};
       this.noticed = new Set(save.noticed || []);
       if (save.music) this._applyMusic({ music: Object.assign({ action: 'play' }, save.music) });
       this.goTo(save.scene);
