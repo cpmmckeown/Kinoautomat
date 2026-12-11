@@ -26,6 +26,7 @@ window.Studio.app = (() => {
     window.Studio.stage.init();
     window.Studio.inspector.init();
     window.Studio.preview.init();
+    window.Studio.look.init();
 
     // Top bar
     $('btnAddScene').addEventListener('click', e => {
@@ -288,6 +289,13 @@ window.Studio.app = (() => {
 
     if (e.key === 'Escape' && !$('exportDialog').hidden) { $('exportDialog').hidden = true; return; }
     if (e.key === 'Escape' && window.Studio.preview.exitFull()) return;
+    if (window.Studio.look.isOpen()) {   // the Look workspace covers the map: only Esc, undo and redo here
+      if (e.key === 'Escape') { window.Studio.look.close(); return; }
+      if (typing) return;
+      if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? st.redo() : st.undo(); }
+      else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); st.redo(); }
+      return;
+    }
     if (typing) return;   // let text boxes handle their own keys (including their own undo)
     if (window.Studio.stage.onKey(e)) { e.preventDefault(); return; }
 

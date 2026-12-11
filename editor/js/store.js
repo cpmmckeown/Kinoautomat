@@ -41,9 +41,13 @@ window.Studio.store = (() => {
   // ── Schema ───────────────────────────────────────────────────
   // The canonical shape of each object. When adding a field, add it
   // here; normalise() fills it in for older project files.
-  function defaultTheme() {
+  /** Everything about how the game looks (not its sounds or scene changes): what the Look workspace sets. */
+  function defaultLook() {
     return {
       font:           'system',
+      fontFile:       '',      // when font is 'file': a .ttf/.otf/.woff/.woff2 in the project's media
+      titleFont:      '',      // the pause/start menu title: '' = the same as the text
+      titleFontFile:  '',
       buttonText:     '#ffffff',
       buttonColor:    '#505050',
       buttonOpacity:  0.45,
@@ -52,16 +56,86 @@ window.Studio.store = (() => {
       buttonWidth:    500,
       buttonPadding:  20,
       buttonBlur:     12,
+      buttonBorderColor: '#ffffff',
+      buttonBorderOpacity: 0.15,
+      buttonBorderWidth: 1,
+      buttonShadow:   0.35,
+      buttonBold:     false,
+      buttonCaps:     false,
+      buttonHover:    '',      // '' = the same colour, a little more solid
       choicesTop:     850,
       choicesGap:     18,
+      timerColor:     '#ffffff',
+      timerHeight:    8,
+      timerWidth:     800,
+      promptColor:    '#ffffff',
+      promptSize:     46,
+      sayText:        '#ffffff',
+      sayColor:       '#000000',
+      sayOpacity:     0.7,
+      sayRadius:      12,
+      saySize:        34,
+      sayPlace:       'bottom',   // 'bottom' | 'middle' | 'top'
+      sayOffset:      70,
+      dimColor:       '#000000',  // behind close-ups, the inventory and menus
+      dimOpacity:     0.8,
+      titleColor:     '#ffffff',
+      titleSize:      72,
+      subsColor:      '#ffffff',
+      subsGameFont:   false,      // subtitles in the game's font (otherwise a plain, very readable one)
       hotspotGlow:    '#ffee88',
       hotspotGlowSize: 6,
+    };
+  }
+
+  // Fonts offered for the game. Built-in ones ship inside every exported game; computer fonts are already
+  // on most Windows and Mac computers (each falls back to a look-alike where it isn't); 'file' is the Maker's own.
+  const FONT_CHOICES = [
+    ['Built in (always look the same)', [['system', 'Plain (the computer’s own)'], ['inter', 'Inter'], ['playfair', 'Playfair Display'], ['cinzel', 'Cinzel'],
+      ['limelight', 'Limelight'], ['notable', 'Notable'], ['vt323', 'VT323'], ['press-start', 'Press Start 2P']]],
+    ['Computer fonts (most Windows and Mac computers)', [['arial', 'Arial'], ['helvetica', 'Helvetica'], ['verdana', 'Verdana'], ['tahoma', 'Tahoma'],
+      ['trebuchet', 'Trebuchet MS'], ['gill-sans', 'Gill Sans'], ['arial-black', 'Arial Black'], ['impact', 'Impact'], ['georgia', 'Georgia'],
+      ['times', 'Times New Roman'], ['palatino', 'Palatino'], ['garamond', 'Garamond'], ['courier', 'Courier New'], ['lucida-console', 'Lucida Console'],
+      ['comic-sans', 'Comic Sans MS'], ['brush-script', 'Brush Script']]],
+    ['Your own', [['file', 'A font file (.ttf, .otf, .woff)…']]],
+  ];
+
+  // Starter looks: a whole look to begin from. Anything not listed is the plain default.
+  const LOOKS = {
+    kinoautomat: { name: 'Kinoautomat (glassy grey)' },
+    documentary: { name: 'Clean documentary', font: 'inter', buttonColor: '#ffffff', buttonText: '#111111', buttonOpacity: 0.92, buttonRadius: 4,
+      buttonBlur: 0, buttonBorderWidth: 0, buttonShadow: 0.2, buttonFontSize: 28, sayColor: '#ffffff', sayText: '#111111', sayOpacity: 0.92,
+      sayRadius: 4, saySize: 30, dimColor: '#0b0b0b', dimOpacity: 0.88, hotspotGlow: '#ffffff' },
+    noir: { name: 'Noir', font: 'playfair', buttonColor: '#000000', buttonText: '#f2efe6', buttonOpacity: 0.78, buttonRadius: 0, buttonBlur: 0,
+      buttonBorderColor: '#f2efe6', buttonBorderOpacity: 0.7, buttonCaps: true, buttonFontSize: 28, sayColor: '#000000', sayText: '#f2efe6',
+      sayOpacity: 0.85, sayRadius: 0, timerColor: '#f2efe6', dimOpacity: 0.9, titleColor: '#f2efe6', hotspotGlow: '#ffffff' },
+    pixel: { name: 'Retro pixel', font: 'press-start', buttonFontSize: 22, buttonColor: '#1d1d6b', buttonText: '#ffffff', buttonOpacity: 1,
+      buttonRadius: 0, buttonBlur: 0, buttonBorderColor: '#ffffff', buttonBorderOpacity: 1, buttonBorderWidth: 4, buttonShadow: 0,
+      sayColor: '#1d1d6b', sayText: '#ffffff', sayOpacity: 1, sayRadius: 0, saySize: 24, timerColor: '#00ff88', timerHeight: 12,
+      titleSize: 48, promptSize: 30, hotspotGlow: '#00ff88' },
+    parchment: { name: 'Parchment', font: 'cinzel', buttonColor: '#e8d5a9', buttonText: '#3b2a14', buttonOpacity: 0.95, buttonRadius: 6,
+      buttonBlur: 0, buttonBorderColor: '#7a5a2b', buttonBorderOpacity: 0.9, buttonBorderWidth: 2, buttonBold: true, sayColor: '#e8d5a9',
+      sayText: '#3b2a14', sayOpacity: 0.95, sayRadius: 6, timerColor: '#e8d5a9', dimColor: '#1a1208', titleColor: '#e8d5a9', hotspotGlow: '#ffcc66' },
+    neon: { name: 'Neon', font: 'vt323', buttonFontSize: 40, buttonColor: '#0a0014', buttonText: '#ff4fd8', buttonOpacity: 0.75, buttonRadius: 30,
+      buttonBorderColor: '#ff4fd8', buttonBorderOpacity: 1, buttonBorderWidth: 2, buttonShadow: 0.6, sayColor: '#0a0014', sayText: '#00e5ff',
+      saySize: 40, timerColor: '#ff4fd8', titleColor: '#ff4fd8', promptColor: '#00e5ff', hotspotGlow: '#00e5ff' },
+  };
+
+  /** Put a starter look on the game, keeping its sounds and scene changes. */
+  function applyLook(t, key) {
+    const look = Object.assign({}, LOOKS[key] || {});
+    delete look.name;
+    Object.assign(t, defaultLook(), look);
+  }
+
+  function defaultTheme() {
+    return Object.assign(defaultLook(), {
       hotspotSound:   '',     // played when the mouse moves onto a hotspot
       hotspotClickSound: '',  // …and when one is clicked. Each hotspot can override both.
       choiceSound:    '',     // the same two for choice buttons
       choiceClickSound: '',
       transition:     { type: 'fade', seconds: 0.6 },   // how scenes change: 'cut' | 'fade' (through black) | 'cross'
-    };
+    });
   }
 
   function defaultSubtitles() {
@@ -662,7 +736,7 @@ window.Studio.store = (() => {
     get status()   { return status; },
     get canUndo()  { return hIndex > 0; },
     get canRedo()  { return hIndex < history.length - 1; },
-    uid, emptyGame, on, load, touch, commit, saveNow, isVideoFile,
+    uid, emptyGame, on, load, touch, commit, saveNow, isVideoFile, FONT_CHOICES, LOOKS, applyLook, defaultLook,
     undo: () => step(-1),
     redo: () => step(1),
     scene, select, hotspot, selectHotspot, setView, hasStage,

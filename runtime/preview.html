@@ -40,6 +40,8 @@
       player.start(m.sceneId);
     } else if (m.type === 'mute') {
       player.setMuted(m.muted);
+    } else if (m.type === 'showcase') {
+      player.showcase(m.part, m.sample);   // the Look workspace
     } else if (m.type === 'reveal') {
       player.revealChoices();
     }

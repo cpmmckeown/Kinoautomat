@@ -90,7 +90,7 @@ input[type="checkbox"] { accent-color: var(--accent); width: 15px; height: 15px;
 .save-status.error { color: var(--danger); font-weight: 600; }
 
 /* ── Workspace ── */
-#workspace { flex: 1; display: flex; min-height: 0; }
+#workspace { flex: 1; display: flex; min-height: 0; position: relative; }
 
 #graphArea { flex: 1; position: relative; min-width: 0; overflow: hidden; }
 #graph { display: block; }
@@ -371,3 +371,15 @@ body.dragging iframe { pointer-events: none; }
 .ask-card { width: 420px; padding: 24px; }
 .ask-card #askText { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
 .ask-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+
+/* ── Look workspace ── */
+.look { position: absolute; inset: 0; z-index: 60; display: flex; background: var(--bg); }
+.look-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.look-bar { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); flex: none; }
+.look-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.look-tabs button { background: none; border-color: transparent; color: var(--muted); }
+.look-tabs button.on { background: var(--raised); border-color: var(--line); color: var(--text); }
+.look-preview { flex: 1; position: relative; min-height: 0; padding: 20px; display: flex; }
+.look-preview iframe { flex: 1; border: 0; border-radius: var(--radius); background: #000; box-shadow: 0 20px 60px rgba(0,0,0,0.5); }
+.look-panel { width: 380px; flex: none; overflow-y: auto; padding: 14px 14px 40px; border-left: 1px solid var(--line); background: var(--panel); }
+.look-panel select { width: 100%; }

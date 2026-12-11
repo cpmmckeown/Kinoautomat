@@ -179,6 +179,8 @@ window.Studio.checker = (() => {
     use(game.inventory.icon, project);
     use(game.inventory.iconOpen, project);
     ['hotspotSound', 'hotspotClickSound', 'choiceSound', 'choiceClickSound'].forEach(k => use(game.theme[k], project));
+    if (game.theme.font === 'file') use(game.theme.fontFile, project);       // the Maker's own fonts
+    if (game.theme.titleFont === 'file') use(game.theme.titleFontFile, project);
     use(game.desktop.icon, project);
     return refs;
   }

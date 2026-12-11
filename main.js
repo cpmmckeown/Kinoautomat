@@ -38,7 +38,9 @@ const EXT = {
   image: ['png', 'jpg', 'jpeg', 'webp', 'gif'],
   audio: ['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac'],
   subtitles: ['srt', 'vtt'],
+  font: ['ttf', 'otf', 'woff', 'woff2'],
 };
+const FONT_TYPES = { ttf: 'font/ttf', otf: 'font/otf', woff: 'font/woff', woff2: 'font/woff2' };
 
 // Let the preview play video with sound without a click first
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -257,7 +259,7 @@ ipcMain.handle('media:readText', async (_e, dir, file) => {
 });
 
 ipcMain.handle('media:choose', async (_e, dir, kind) => {
-  const labels = { video: 'Videos', image: 'Images', audio: 'Sounds', subtitles: 'Subtitles (.srt or .vtt)', visual: 'Pictures and videos' };
+  const labels = { video: 'Videos', image: 'Images', audio: 'Sounds', subtitles: 'Subtitles (.srt or .vtt)', font: 'Fonts (.ttf, .otf, .woff, .woff2)', visual: 'Pictures and videos' };
   // 'visual': a picture or a video, for things laid over a background that may move (hotspots)
   const extensions = kind === 'visual' ? EXT.image.concat(EXT.video) : EXT[kind] || [];
   const pick = await openDialog({
@@ -315,19 +317,35 @@ async function chooseExportFolder(title) {
 }
 
 /** Write the web version of a game into `out`. A desktop app has exactly this inside it too. */
+/** The Maker's own font files the game uses (not the built-in ones). */
+function fontFiles(game) {
+  const t = game.theme || {};
+  return [t.font === 'file' && t.fontFile, t.titleFont === 'file' && t.titleFontFile].filter(Boolean);
+}
+
 async function writeWebGame(dir, game, out) {
+  const missing = [];
   await fsp.mkdir(path.join(out, MEDIA_DIR), { recursive: true });
   for (const f of ['index.html', 'player.js', 'player.css']) {
     await fsp.writeFile(path.join(out, f), await fsp.readFile(path.join(RUNTIME_DIR, f)));
   }
+  // The Maker's own fonts go inside game.js itself, so they can't be left behind when the folder is
+  // uploaded (to itch.io, say), and no browser can refuse to load them from a file on disk.
+  const fontData = {};
+  for (const file of new Set(fontFiles(game))) {
+    const src = path.join(dir, file);
+    if (!fs.existsSync(src)) { missing.push(file); continue; }
+    const type = FONT_TYPES[path.extname(file).slice(1).toLowerCase()] || 'font/ttf';
+    fontData[file] = `data:${type};base64,${(await fsp.readFile(src)).toString('base64')}`;
+  }
   // The game data ships as a script so the game runs by double-clicking index.html
-  const data = JSON.stringify(game).replace(/</g, '\\u003c');
+  const data = JSON.stringify(Object.assign({}, game, { fontData })).replace(/</g, '\\u003c');
   await fsp.writeFile(path.join(out, 'game.js'), `window.FMV_GAME = ${data};\n`);
 
-  // The font the choices use, with its licence, so the game needs no internet
-  const font = (game.theme || {}).font;
+  // The built-in fonts the game uses, with their licences, so the game needs no internet
   const fontDir = path.join(RUNTIME_DIR, 'fonts');
-  if (font && font !== 'system' && fs.existsSync(path.join(fontDir, font + '.css'))) {
+  for (const font of new Set([(game.theme || {}).font, (game.theme || {}).titleFont])) {
+    if (!font || font === 'system' || !fs.existsSync(path.join(fontDir, font + '.css'))) continue;
     await fsp.mkdir(path.join(out, 'fonts', 'licenses'), { recursive: true });
     for (const f of await fsp.readdir(fontDir)) {
       if (f === font + '.css' || f.startsWith(font + '-')) await fsp.copyFile(path.join(fontDir, f), path.join(out, 'fonts', f));
@@ -335,7 +353,6 @@ async function writeWebGame(dir, game, out) {
     await fsp.copyFile(path.join(fontDir, 'licenses', font + '.txt'), path.join(out, 'fonts', 'licenses', font + '.txt'));
   }
 
-  const missing = [];
   for (const file of usedMedia(game)) {
     const src = path.join(dir, file);
     if (!fs.existsSync(src)) { missing.push(file); continue; }

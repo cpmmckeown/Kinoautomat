@@ -32,7 +32,27 @@
     notable:      { stack: "'Notable', Impact, sans-serif",      bundled: true },
     vt323:        { stack: "'VT323', monospace",                 bundled: true },
     'press-start':{ stack: "'Press Start 2P', monospace",        bundled: true },
+    // Fonts already on most computers. Each lists look-alikes, then a general kind, for computers
+    // (and phones) that don't have it, so the game always shows something close.
+    arial:        { stack: "Arial, Helvetica, 'Liberation Sans', sans-serif" },
+    helvetica:    { stack: "Helvetica, Arial, 'Liberation Sans', sans-serif" },
+    verdana:      { stack: "Verdana, Geneva, 'DejaVu Sans', sans-serif" },
+    tahoma:       { stack: "Tahoma, Verdana, 'DejaVu Sans', sans-serif" },
+    trebuchet:    { stack: "'Trebuchet MS', 'Lucida Grande', Helvetica, sans-serif" },
+    'gill-sans':  { stack: "'Gill Sans', 'Gill Sans MT', Calibri, sans-serif" },
+    'arial-black':{ stack: "'Arial Black', 'Arial Bold', Gadget, Arial, sans-serif" },
+    impact:       { stack: "Impact, Haettenschweiler, 'Arial Narrow Bold', 'Arial Black', sans-serif" },
+    georgia:      { stack: "Georgia, 'Times New Roman', 'Liberation Serif', serif" },
+    times:        { stack: "'Times New Roman', Times, 'Liberation Serif', serif" },
+    palatino:     { stack: "Palatino, 'Palatino Linotype', 'Book Antiqua', Georgia, serif" },
+    garamond:     { stack: "Garamond, 'EB Garamond', Baskerville, 'Times New Roman', serif" },
+    courier:      { stack: "'Courier New', Courier, 'Liberation Mono', monospace" },
+    'lucida-console': { stack: "'Lucida Console', Monaco, 'DejaVu Sans Mono', monospace" },
+    'comic-sans': { stack: "'Comic Sans MS', 'Comic Sans', 'Chalkboard SE', 'Comic Neue', cursive" },
+    'brush-script': { stack: "'Brush Script MT', 'Brush Script Std', 'Segoe Script', cursive" },
   };
+  // If the Maker's own font file can't load, this is used instead
+  const FALLBACK = "system-ui, -apple-system, 'Segoe UI', sans-serif";
 
 
   function el(tag, cls) {
@@ -277,6 +297,11 @@
 
     /** Swap in edited game data without restarting, where possible (used by the editor preview). */
     update(game) {
+      if (this.showing) {   // the Look workspace: the new look is already applied; redraw the example
+        this._setGame(game);
+        this.showcase(...this.showing);
+        return;
+      }
       const key = s => s && JSON.stringify([s.type, s.media, s.showChoices, s.timer, s.whenEnds, s.choiceMode, (s.questions || []).length]);
       const before = key(this._scene(this.current));
       this._setGame(game);
@@ -332,29 +357,79 @@
       this._fit();
     }
 
-    _applyTheme(t) {
-      const font = FONTS[t.font] || FONTS.system;
-      if (font.bundled && !document.querySelector(`link[data-fmv-font="${t.font}"]`)) {
+    /**
+     * The CSS font-family for a font choice, loading it if it needs loading. Built-in fonts come from
+     * fonts/ next to the page; a Maker's own font file comes from the project's media (or, in an
+     * exported game, from inside game.js, so it can't go missing).
+     */
+    _fontStack(key, file) {
+      if (key === 'file') {
+        if (!file) return FONTS.system.stack;
+        const url = (this.game.fontData || {})[file] || this._url(file);
+        this.fontFaces = this.fontFaces || {};
+        if (!this.fontFaces[url]) {
+          const name = 'KAM font ' + (Object.keys(this.fontFaces).length + 1);
+          this.fontFaces[url] = name;
+          try {
+            // display 'block': text waits a moment for the font rather than flashing up in another one
+            const face = new FontFace(name, `url("${url}")`, { display: 'block' });
+            document.fonts.add(face);
+            face.load().catch(() => console.warn('Kinoautomat: couldn’t load the font ' + file + '; using a plain one.'));
+          } catch (e) { /* not a font: the fallback shows */ }
+        }
+        return `'${this.fontFaces[url]}', ${FALLBACK}`;
+      }
+      const font = FONTS[key] || FONTS.system;
+      if (font.bundled && !document.querySelector(`link[data-fmv-font="${key}"]`)) {
         const link = document.createElement('link');
         link.rel = 'stylesheet';
-        link.href = `fonts/${t.font}.css`;   // next to the page, in both the preview and exported games
-        link.dataset.fmvFont = t.font;
+        link.href = `fonts/${key}.css`;   // next to the page, in both the preview and exported games
+        link.dataset.fmvFont = key;
         document.head.appendChild(link);
       }
+      return font.stack;
+    }
+
+    _applyTheme(t) {
       const num = (v, d) => (typeof v === 'number' && !isNaN(v) ? v : d);
       const opacity = num(t.buttonOpacity, 0.45);
       const set = (k, v) => this.stage.style.setProperty(k, v);
-      set('--fmv-font', font.stack);
+      const text = this._fontStack(t.font || 'system', t.fontFile);
+      set('--fmv-font', text);
+      set('--fmv-title-font', t.titleFont ? this._fontStack(t.titleFont, t.titleFontFile) : text);
+      set('--fmv-subs-font', t.subsGameFont ? text : FONTS.system.stack);
       set('--fmv-btn-color', t.buttonText || '#ffffff');
       set('--fmv-btn-bg', rgba(t.buttonColor || '#505050', opacity));
-      set('--fmv-btn-bg-hover', rgba(t.buttonColor || '#505050', Math.min(1, opacity + 0.2)));
+      set('--fmv-btn-bg-hover', t.buttonHover ? rgba(t.buttonHover, Math.max(opacity, 0.6))
+        : rgba(t.buttonColor || '#505050', Math.min(1, opacity + 0.2)));
       set('--fmv-btn-radius', num(t.buttonRadius, 16) + 'px');
       set('--fmv-btn-size', num(t.buttonFontSize, 32) + 'px');
       set('--fmv-btn-width', num(t.buttonWidth, 500) + 'px');
       set('--fmv-btn-pad', num(t.buttonPadding, 20) + 'px');
       set('--fmv-btn-blur', num(t.buttonBlur, 12) + 'px');
+      set('--fmv-btn-border', num(t.buttonBorderWidth, 1) + 'px solid ' + rgba(t.buttonBorderColor || '#ffffff', num(t.buttonBorderOpacity, 0.15)));
+      set('--fmv-btn-shadow', rgba('#000000', num(t.buttonShadow, 0.35)));
+      set('--fmv-btn-weight', t.buttonBold ? '700' : 'normal');
+      set('--fmv-btn-case', t.buttonCaps ? 'uppercase' : 'none');
       set('--fmv-choices-top', num(t.choicesTop, 850) + 'px');
       set('--fmv-choices-gap', num(t.choicesGap, 18) + 'px');
+      set('--fmv-timer-color', t.timerColor || '#ffffff');
+      set('--fmv-timer-height', num(t.timerHeight, 8) + 'px');
+      set('--fmv-timer-width', num(t.timerWidth, 800) + 'px');
+      set('--fmv-prompt-color', t.promptColor || '#ffffff');
+      set('--fmv-prompt-size', num(t.promptSize, 46) + 'px');
+      set('--fmv-say-color', t.sayText || '#ffffff');
+      set('--fmv-say-bg', rgba(t.sayColor || '#000000', num(t.sayOpacity, 0.7)));
+      set('--fmv-say-radius', num(t.sayRadius, 12) + 'px');
+      set('--fmv-say-size', num(t.saySize, 34) + 'px');
+      const sayAt = num(t.sayOffset, 70);
+      set('--fmv-say-top', t.sayPlace === 'top' ? sayAt + 'px' : t.sayPlace === 'middle' ? '50%' : 'auto');
+      set('--fmv-say-bottom', t.sayPlace === 'top' || t.sayPlace === 'middle' ? 'auto' : sayAt + 'px');
+      set('--fmv-say-shift', t.sayPlace === 'middle' ? '-50%' : '0');
+      set('--fmv-dim', rgba(t.dimColor || '#000000', num(t.dimOpacity, 0.8)));
+      set('--fmv-title-color', t.titleColor || '#ffffff');
+      set('--fmv-title-size', num(t.titleSize, 72) + 'px');
+      set('--fmv-subs-color', t.subsColor || '#ffffff');
       set('--fmv-glow', t.hotspotGlow || '#ffee88');
       set('--fmv-glow-size', num(t.hotspotGlowSize, 6) + 'px');
       set('--fmv-bag-size', num((this.game.inventory || {}).size, 150) + 'px');
@@ -1620,6 +1695,96 @@
       this.paused = false;
       (this.wasPlaying || []).forEach(m => { const p = m.play(); if (p) p.catch(() => {}); });
       this.wasPlaying = null;
+    }
+
+    // ── Showcase (the editor's Look workspace) ─────────────────
+    /**
+     * Show one part of the interface, filled with example content, over a still from the game, so a
+     * Maker can see their look while they change it. Everything is drawn by the real styles.
+     *   part: 'choices' | 'question' | 'message' | 'items' | 'closeup' | 'menu' | 'subtitles'
+     *   sample: { background: { type, file }, items: [{ name, image }], title }
+     */
+    showcase(part, sample) {
+      const s = sample || {};
+      this.showing = [part, s];
+      this._blank();
+      [this.timerEl, this.choicesEl, this.promptEl, this.subsEl, this.closeEl, this.invEl, this.sayEl, this.menuEl, this.gateEl]
+        .forEach(e => e.classList.remove('on', 'held', 'puzzle'));
+      this.bagEl.className = 'fmv-bag';
+      this.choicesEl.innerHTML = '';
+      const bg = s.background || {};
+      const had = this.mediaBox.firstChild;
+      if (had && had.dataset.file === bg.file) { /* the same still: keep it, so it doesn't flicker */ }
+      else if (bg.file) {
+        this.mediaBox.innerHTML = '';
+        const m = el(bg.type === 'video' ? 'video' : 'img', 'fmv-media on');
+        if (bg.type === 'video') { m.muted = true; m.preload = 'auto'; m.src = this._url(bg.file) + '#t=1'; }
+        else m.src = this._url(bg.file);
+        m.dataset.file = bg.file;
+        this.mediaBox.appendChild(m);
+      } else this.mediaBox.innerHTML = '';
+      const choices = labels => {
+        labels.forEach(label => {
+          const b = el('button', 'fmv-choice');
+          b.textContent = label;
+          this.choicesEl.appendChild(b);
+        });
+        this.choicesEl.classList.add('on');
+      };
+      if (part === 'choices') {
+        choices(['Open the door', 'Hide under the desk', 'Call out']);
+        this.timerEl.classList.add('on');
+        this.timerBar.style.transition = 'none';
+        this.timerBar.style.transform = 'scaleX(0.6)';
+      } else if (part === 'question') {
+        this.promptEl.textContent = 'Who was in the room when the lights went out?';
+        this.promptEl.classList.add('on');
+        choices(['The gardener', 'The housekeeper', 'Nobody']);
+      } else if (part === 'message') {
+        this.sayEl.textContent = 'The drawer is locked.';
+        this.sayEl.classList.add('on', 'held');
+      } else if (part === 'items') {
+        const inv = this.game.inventory || {};
+        this.bagEl.className = 'fmv-bag on ' + (inv.corner || 'bottom-left') + (inv.icon ? '' : ' plain');
+        this.bagEl.innerHTML = '';
+        if (inv.iconOpen || inv.icon) {
+          const img = el('img');
+          img.src = this._url(inv.iconOpen || inv.icon);
+          this.bagEl.appendChild(img);
+        } else this.bagEl.textContent = 'Close';
+        const grid = el('div', 'fmv-inventory-grid');
+        const items = (s.items && s.items.length ? s.items : [{ name: 'Old key' }, { name: 'Torn letter' }, { name: 'Matches' }]).slice(0, 6);
+        items.forEach(item => {
+          const b = el('button', 'fmv-item');
+          if (item.image) { const img = el('img'); img.src = this._url(item.image); b.appendChild(img); }
+          const name = el('span');
+          name.textContent = item.name;
+          b.appendChild(name);
+          grid.appendChild(b);
+        });
+        this.invEl.innerHTML = '';
+        this.invEl.appendChild(grid);
+        this.invEl.classList.add('on');
+      } else if (part === 'closeup') {
+        this.closeEl.classList.remove('empty');
+        this.closeBox.hidden = false;
+        this.boardEl.classList.remove('on');
+        this.closePic.src = bg.file && bg.type !== 'video' ? this._url(bg.file) : '';
+        this.closePic.style.width = '1200px';
+        this.closePic.style.height = '675px';
+        this.closePic.style.objectFit = 'cover';
+        this.closePic.style.background = '#333';
+        this.marksEl.innerHTML = '';
+        const mark = el('div', 'fmv-mark lit');
+        Object.assign(mark.style, { left: '38%', top: '35%', width: '22%', height: '26%' });
+        this.marksEl.appendChild(mark);
+        this.closeEl.classList.add('on');
+      } else if (part === 'menu') {
+        this._menu(s.title || this.game.title || 'Your game', [['Continue', () => {}], ['New game', () => {}]]);
+      } else if (part === 'subtitles') {
+        this.subsText.textContent = 'I never meant for any of this to happen.';
+        this.subsEl.classList.add('on');
+      }
     }
 
     // ── Misc ───────────────────────────────────────────────────

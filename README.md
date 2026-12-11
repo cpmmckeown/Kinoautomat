@@ -115,6 +115,7 @@ editor/
   js/stage.js      Arranging a point-and-click scene's hotspots
   js/inspector.js  The form for the selected scene / project settings
   js/preview.js    Keeps the preview iframe in step with the store
+  js/look.js       The Look workspace: fonts, colours and sizes of the game's interface
   js/checker.js    The project check: problems across the whole game
   js/app.js        Welcome screen, top bar, shortcuts, export
 scripts/           Smoke tests: boot the app against a project, click through it, screenshot it
@@ -151,13 +152,27 @@ Things happen through **actions** (go to a scene, give or take an item, show a m
 
 ## Subtitles
 
-Each video scene can take an `.srt` or `.vtt` file (under On screen, or drop it onto the scene on the map). The editor reads it into the project (`scene.subtitles.cues`), so exports carry the lines inside `game.js` and nothing extra has to load; after editing the file, press Reload. How subtitles look is in Project settings. In exported games the pause menu (Esc) switches them on and off, and that choice is remembered.
+Each video scene can take an `.srt` or `.vtt` file (under On screen, or drop it onto the scene on the map). The editor reads it into the project (`scene.subtitles.cues`), so exports carry the lines inside `game.js` and nothing extra has to load; after editing the file, press Reload. How subtitles look is under Look. In exported games the pause menu (Esc) switches them on and off, and that choice is remembered.
+
+## The look of a game
+
+**Look** (top bar) opens a workspace over the map. On the left, the real player shows one part of the interface at a time (choices and the countdown, questions, messages, the inventory, close-ups, the menu, subtitles), with example text over a still from the game; on the right are that part's settings. Start from a ready-made look (Clean documentary, Noir, Retro pixel, Parchment, Neon) or change anything by hand: fonts, colours, see-through, borders, shadows, roundness, sizes and positions. It's all stored in `game.theme`, and undo works as everywhere else.
+
+Under the hood it's plain CSS: `runtime/player.css` styles everything, and each setting is a CSS variable (`--fmv-btn-radius`, `--fmv-say-bg` and so on) that `player.js` sets from the theme.
+
+Fonts come three ways:
+
+- **Built in** (Inter, Playfair Display, Cinzel and others): ship inside every export, always look the same.
+- **Computer fonts** (Arial, Georgia, Courier New, Impact, Comic Sans and others): already on most Windows and Mac computers, so nothing is packed. Each lists look-alikes and then a general kind (serif, sans-serif, monospace), so a phone or Linux machine without it shows something close.
+- **Your own font file** (.ttf, .otf, .woff, .woff2): copied into the project, and packed into the export (see below). If it ever fails to load, a plain font is used. Only use fonts you're allowed to share.
+
+The menu title can have its own font, and subtitles can use the game's font or stay in a plain, readable one.
 
 ## Exporting games
 
 **Export game** offers two versions; the project itself is untouched either way.
 
-- **For the web**: `<title> (web)/`, with `index.html`, the player, `game.js` (the game data), only the media the game uses, and the font its buttons use (from `runtime/fonts/`, so no internet is needed).
+- **For the web**: `<title> (web)/`, with `index.html`, the player, `game.js` (the game data), only the media the game uses, and the built-in fonts it uses (from `runtime/fonts/`, with their licences, so no internet is needed). A Maker's own font file is packed inside `game.js` itself, so it can't be left behind when the folder is uploaded, and no browser can refuse to load it from disk.
 - **As a Windows / Mac / Linux app**: Kinoautomat copies its own Electron runtime, puts the web version inside it with the small shell in `desktop/`, and stamps on the game's name and icon (Windows uses `rcedit`; a Mac app gets an `.icns`, an edited `Info.plist` and an ad-hoc `codesign`). It always makes an app for the kind of computer Kinoautomat is running on. The Mac path has not been tested yet.
 
 Games exported as apps aren't signed either, so their players meet the same warning the first time. Point them at the [Download](#download) instructions above (they work the same for any app, with the game's name in place of Kinoautomat).

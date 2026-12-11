@@ -1108,8 +1108,6 @@ window.Studio.inspector = (() => {
     const g = st.game;
     const t = g.theme;
     const inv = g.inventory;
-    const fonts = [['system', 'Plain'], ['inter', 'Inter'], ['playfair', 'Playfair Display'], ['cinzel', 'Cinzel'],
-                   ['limelight', 'Limelight'], ['notable', 'Notable'], ['vt323', 'VT323'], ['press-start', 'Press Start 2P']];
 
     const variables = g.variables.map(v => h('div', { class: 'cond' },
       textInput(v.name, val => { v.name = val; }, { placeholder: 'name' }),
@@ -1156,11 +1154,7 @@ window.Studio.inspector = (() => {
 
       section('Subtitles',
         checkbox('Show subtitles (players can turn them off)', g.subtitles.on, v => { g.subtitles.on = v; }),
-        row('Where', select([['bottom', 'bottom of the screen'], ['top', 'top of the screen']], g.subtitles.position, v => { g.subtitles.position = v; })),
-        row('Distance from edge', slider(g.subtitles.offset, 0, 400, 5, v => { g.subtitles.offset = v; })),
-        row('Text size', slider(g.subtitles.size, 24, 72, 1, v => { g.subtitles.size = v; })),
-        row('Style', select([['box', 'white text on a dark box'], ['outline', 'white text with a dark outline']], g.subtitles.style, v => { g.subtitles.style = v; })),
-        hint('Each video scene takes its own .srt (or .vtt) file, under “On screen”. In exported games, players can switch subtitles on or off from the pause menu (Esc).')),
+        hint('Each video scene takes its own .srt (or .vtt) file, under “On screen”. In exported games, players can switch subtitles on or off from the pause menu (Esc). How they look is under Look.')),
 
       section('Saving',
         checkbox('Let players carry on where they left off', g.saving.enabled, v => { g.saving.enabled = v; }),
@@ -1176,33 +1170,17 @@ window.Studio.inspector = (() => {
         ...transitionRows(t.transition, false),
         hint('How one scene gives way to the next. Any scene can have its own under “How this scene appears”.')),
 
-      section('Hotspots',
-        row('Glow colour', colour(t.hotspotGlow, v => { t.hotspotGlow = v; })),
-        row('Glow size', slider(t.hotspotGlowSize, 0, 40, 1, v => { t.hotspotGlowSize = v; })),
-        soundRow('Hover sound', t.hotspotSound, v => { t.hotspotSound = v; }),
-        soundRow('Click sound', t.hotspotClickSound, v => { t.hotspotClickSound = v; }),
-        hint('Played for every hotspot, unless a hotspot is given its own sounds.')),
-
       section('Music',
         checkbox('Turn the music down while a video is talking', g.audio.duck, v => { g.audio.duck = v; }, 'structure'),
         g.audio.duck ? row('How far down', slider(g.audio.duckAmount, 0.1, 1, 0.05, v => { g.audio.duckAmount = v; })) : null,
         g.audio.duck ? hint('The music dips when there’s sound in a clip and comes back in the gaps. Takes full effect from the next scene.') : null),
 
-      section('Choice buttons',
-        row('Font', select(fonts, t.font, v => { t.font = v; })),
-        row('Text colour', colour(t.buttonText, v => { t.buttonText = v; })),
-        row('Button colour', colour(t.buttonColor, v => { t.buttonColor = v; })),
-        row('See-through', slider(1 - t.buttonOpacity, 0, 1, 0.05, v => { t.buttonOpacity = Math.round((1 - v) * 100) / 100; })),
-        row('Text size', slider(t.buttonFontSize, 16, 72, 1, v => { t.buttonFontSize = v; })),
-        row('Width', slider(t.buttonWidth, 200, 1200, 10, v => { t.buttonWidth = v; })),
-        row('Roundness', slider(t.buttonRadius, 0, 60, 1, v => { t.buttonRadius = v; })),
-        row('Distance from top', slider(t.choicesTop, 0, 1000, 10, v => { t.choicesTop = v; })),
-        row('Gap', slider(t.choicesGap, 0, 80, 1, v => { t.choicesGap = v; })),
-        soundRow('Hover sound', t.choiceSound, v => { t.choiceSound = v; }),
-        soundRow('Click sound', t.choiceClickSound, v => { t.choiceClickSound = v; }),
-        hint('Use “Show choices” under the preview to see your changes.')),
+      section('Look',
+        h('button', { class: 'add', onclick: () => window.Studio.look.show() }, 'Change the look of the game…'),
+        hint('Fonts (including your own), and the colours and sizes of the choice buttons, messages, inventory, close-ups, menus and subtitles. Also the hover and click sounds.')),
     ];
   }
 
-  return { init, render };
+  // The form pieces, for the Look workspace (look.js)
+  return { init, render, ui: { h, section, row, slider, colour, select, checkbox, hint, filePicker, soundRow } };
 })();
