@@ -1,0 +1,94 @@
+# Builds Kinoautomat for Mac, Windows and Linux on GitHub's own machines.
+#
+# To make a release: run `npm version patch` (or minor), then `git push --follow-tags`.
+# Pushing the tag (v0.1.6 and so on) builds everything and puts it in a DRAFT release on the
+# Releases page. Check it, write the notes, and press Publish. Nothing is public until then.
+#
+# To just try a build without releasing: Actions tab → "Build and release" → "Run workflow".
+# The files appear at the bottom of that run's page, under Artifacts.
+name: Build and release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write   # to make the draft release
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false   # if one system fails, still build the others
+      matrix:
+        include:
+          - os: macos-latest
+            name: mac
+            args: --mac dmg --arm64 --x64 -c.mac.identity=- -c.mac.hardenedRuntime=false
+            files: dist/*.dmg
+          - os: windows-latest
+            name: windows
+            args: --win nsis portable --x64
+            files: dist/*.exe
+          - os: ubuntu-latest
+            name: linux
+            args: --linux AppImage deb --x64
+            files: |
+              dist/*.AppImage
+              dist/*.deb
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Check the tag matches the version in package.json
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          want="v$(node -p "require('./package.json').version")"
+          if [ "$want" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME but package.json says $want. Use 'npm version patch' to make tags."
+            exit 1
+          fi
+
+      - run: npm ci
+
+      - name: Build
+        run: npx electron-builder ${{ matrix.args }} --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false   # no paid signing certificate
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: kinoautomat-${{ matrix.name }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          path: out
+          merge-multiple: true
+
+      - name: Make a draft release with the files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l out
+          gh release create "$GITHUB_REF_NAME" out/* \
+            --repo "$GITHUB_REPOSITORY" --draft --title "Kinoautomat ${GITHUB_REF_NAME#v}" \
+            --notes "Downloads:
+          - **Mac with Apple Silicon (M1 or later):** the arm64 .dmg
+          - **Older Intel Mac:** the x64 .dmg
+          - **Windows:** the Setup .exe installs it; the Portable .exe runs without installing
+          - **Linux:** the .AppImage, or the .deb for Ubuntu and Debian
+
+          These aren't signed with a paid certificate. On a Mac, the first time, right-click the app and choose Open. On Windows, if SmartScreen warns you, click More info, then Run anyway."

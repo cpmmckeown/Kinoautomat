@@ -6,8 +6,7 @@
   "scripts": {
     "start": "electron .",
     "dev": "electron . --inspect",
-    "build": "electron-builder --win",
-    "prebuild": "npm version patch --no-git-tag-version"
+    "build": "electron-builder"
   },
   "keywords": [
     "fmv",
@@ -45,7 +44,8 @@
       "target": [
         "dmg",
         "zip"
-      ]
+      ],
+      "artifactName": "${productName}-${version}-${arch}.${ext}"
     },
     "win": {
       "target": [
@@ -58,7 +58,8 @@
         "AppImage",
         "deb"
       ],
-      "category": "Education"
+      "category": "Education",
+      "maintainer": "EcoKnow Games"
     },
     "nsis": {
       "artifactName": "${productName} Setup ${version}.${ext}",
@@ -72,5 +73,6 @@
   },
   "dependencies": {
     "rcedit": "^5.0.2"
-  }
+  },
+  "homepage": "https://github.com/cpmmckeown/Kinoautomat"
 }

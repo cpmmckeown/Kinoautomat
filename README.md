@@ -68,20 +68,26 @@ npm start
 
 ## Building the app people actually use
 
-Students don't need Node.js: they get a normal app. On Windows:
+Students don't need Node.js: they get a normal app. GitHub builds it for Mac, Windows and Linux (`.github/workflows/release.yml`), so no particular computer is needed. To make a release:
 
 ```bash
-npm run build
+npm version patch
 ```
 
-Each build counts the version up by one (0.1.1, 0.1.2, …) before building, and the welcome screen shows which version is running. (Running `npx electron-builder` directly builds without counting up.)
+```bash
+git push --follow-tags
+```
 
-That makes, in `dist/`:
+The first counts the version up (0.1.5 → 0.1.6), commits that and tags it `v0.1.6`; use `npm version minor` for a bigger step. Pushing the tag starts the builds, which take about ten minutes (watch them in the repo's Actions tab). They land in a **draft** release on the Releases page: check it, write what's new, and press Publish. To try a build without releasing, open Actions → "Build and release" → "Run workflow"; the files appear under Artifacts on that run's page.
 
-- `Kinoautomat Setup <version>.exe`: an installer (installs for the current user, no admin rights needed)
+A release has:
+
+- `Kinoautomat-<version>-arm64.dmg` and `…-x64.dmg`: Mac, for Apple Silicon (M1 or later) and older Intel Macs
+- `Kinoautomat Setup <version>.exe`: a Windows installer (installs for the current user, no admin rights needed)
 - `Kinoautomat <version> Portable.exe`: a single file that runs without installing, handy on locked-down school machines
+- `.AppImage` and `.deb` for Linux
 
-Mac (`--mac`, gives a `.dmg`) has to be built on a Mac, and Linux (`--linux`, gives an `.AppImage` and a `.deb`) is easiest on Linux. A GitHub Actions workflow can build all three for free. The app icon is `build/icon.png` (1024×1024); electron-builder makes the Windows, Mac and Linux icons from it. None of the builds are code-signed yet, so Windows SmartScreen and macOS Gatekeeper will warn the first time they're opened.
+To build on your own computer instead, `npm run build` makes the version for that system in `dist/`. The welcome screen shows which version is running. The app icon is `build/icon.png` (1024×1024); electron-builder makes the Windows, Mac and Linux icons from it. None of the builds are code-signed yet, so Windows SmartScreen and macOS Gatekeeper will warn the first time they're opened.
 
 ## How it fits together
 
