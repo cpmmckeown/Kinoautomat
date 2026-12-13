@@ -1035,7 +1035,12 @@
           const name = el('span');
           name.textContent = item.name;
           b.appendChild(name);
-          b.addEventListener('click', () => this._useItem(item));
+          b.addEventListener('click', e => {
+            // Where the mouse is, so a held item appears right there (from the keyboard: where the item was)
+            const r = b.getBoundingClientRect();
+            this._useItem(item, e.detail ? { clientX: e.clientX, clientY: e.clientY }
+              : { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 });
+          });
           grid.appendChild(b);
         });
         this.invEl.appendChild(grid);
@@ -1053,11 +1058,11 @@
      *   3. the item has a close-up → look at it
      *   4. otherwise just say its description
      */
-    _useItem(item) {
+    _useItem(item, at) {
       const scene = this._active();
       if (scene && scene.type === 'puzzle' && !this._solved(scene) && (scene.hotspots || []).some(s => s.item === item.id)) {
         this._toggleInventory(false);
-        this._hold(item);
+        this._hold(item, at);
         return;
       }
       const rule = ((scene && scene.uses) || []).find(u => u.item === item.id);
@@ -1223,15 +1228,22 @@
       this.boardEl.classList.toggle('holding', !!this.holding);
 
       const box = (e, s) => Object.assign(e.style, { left: s.x + 'px', top: s.y + 'px', width: s.w + 'px', height: s.h + 'px' });
+      // Pieces already on the board keep their element, so they don't blink when another one goes in
+      const before = {};
+      [...this.piecesEl.children].forEach(p => { before[p.dataset.slot] = p; });
       this.piecesEl.innerHTML = '';
       placed.forEach(id => {
         const slot = (scene.hotspots || []).find(s => s.id === id);
         const item = slot && this._item(slot.item);
         if (!slot || !item) return;
-        const img = el('img', slot.layer ? 'fmv-piece layer' : 'fmv-piece');
+        const img = before[scene.id + '/' + slot.id] || el('img');
+        img.className = 'fmv-piece' + (slot.layer ? ' layer' : '');
+        img.dataset.slot = scene.id + '/' + slot.id;
         img.alt = '';
         img.draggable = false;
-        img.src = this._url(slot.layer || item.image || '');
+        const url = this._url(slot.layer || item.image || '');
+        if (img.getAttribute('src') !== url) img.src = url;
+        img.style.cssText = '';
         if (slot.layer) img.style.objectFit = fit;   // the same size as the board, so it lines up with it
         else box(img, slot);
         if (item.image || slot.layer) this.piecesEl.appendChild(img);
@@ -1249,13 +1261,13 @@
       });
     }
 
-    /** Pick an item out of the inventory, ready to put it in a slot. */
-    _hold(item) {
+    /** Pick an item out of the inventory, ready to put it in a slot. `at` is where the mouse is: { clientX, clientY }. */
+    _hold(item, at) {
       this.holding = item.id;
       this.handEl.src = item.image ? this._url(item.image) : '';
+      if (at) this._moveHand(at);   // before it shows, or it would sit in its last place until the mouse moved
       this.handEl.classList.toggle('on', !!item.image);
-      const scene = this._active();
-      if (scene && scene.type === 'puzzle') this._renderBoard(scene);
+      this.boardEl.classList.add('holding');
       this._say(`Where does ${item.name} go?`);
     }
 
