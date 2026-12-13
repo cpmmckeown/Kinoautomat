@@ -80,7 +80,7 @@ npm version patch
 git push --follow-tags
 ```
 
-The first counts the version up (0.1.5 → 0.1.6), commits that and tags it `v0.1.6`; use `npm version minor` for a bigger step. Pushing the tag starts the builds, which take about ten minutes (watch them in the repo's Actions tab). They land in a **draft** release on the Releases page: check it, write what's new, and press Publish. To try a build without releasing, open Actions → "Build and release" → "Run workflow"; the files appear under Artifacts on that run's page.
+The first counts the version up (0.1.5 → 0.1.6), commits that and tags it `v0.1.6`; use `npm version minor` for a bigger step. Pushing the tag starts the builds, which take about ten minutes (watch them in the repo's Actions tab). They land in a **draft** release on the Releases page: check it, write what's new, and press Publish. The download and first-opening instructions are already in it (edit them in `.github/release-notes.md`). To try a build without releasing, open Actions → "Build and release" → "Run workflow"; the files appear under Artifacts on that run's page.
 
 A release has:
 
