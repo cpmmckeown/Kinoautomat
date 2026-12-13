@@ -87,6 +87,8 @@ function buildMenu() {
     {
       label: 'File',
       submenu: [
+        { label: 'Start Window',  accelerator: 'CmdOrCtrl+Shift+O', click: send('welcome') },
+        { type: 'separator' },
         { label: 'New Project…',  accelerator: 'CmdOrCtrl+N', click: send('new') },
         { label: 'Open Project…', accelerator: 'CmdOrCtrl+O', click: send('open') },
         { type: 'separator' },

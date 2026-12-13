@@ -45,6 +45,7 @@ window.Studio.app = (() => {
     });
     $('btnUndo').addEventListener('click', () => store().undo());
     $('btnRedo').addEventListener('click', () => store().redo());
+    $('btnProjects').addEventListener('click', showWelcome);
     $('btnProject').addEventListener('click', () => { store().setView('map'); store().select(null); });
     $('btnPlay').addEventListener('click', () => window.Studio.preview.playFull());
     $('btnExport').addEventListener('click', showExport);
@@ -77,7 +78,7 @@ window.Studio.app = (() => {
 
     if (window.studio) {
       window.studio.onMenu(action => {
-        if (action === 'new')    showWelcome();
+        if (action === 'new' || action === 'welcome') showWelcome();
         if (action === 'open')   openProject();
         if (action === 'save')   store().saveNow();
         if (action === 'export') exportGame('web');
@@ -89,7 +90,9 @@ window.Studio.app = (() => {
   }
 
   // ── Welcome screen ───────────────────────────────────────────
+  /** The start window. Shown when Kinoautomat opens, and again from Projects in the top bar or the File menu. */
   async function showWelcome() {
+    if (store().game) store().saveNow();   // so reopening this project from the list can't bring back an older copy
     $('welcome').hidden = false;
     $('welcomeClose').hidden = !store().game;
     $('welcomeClose').onclick = () => { $('welcome').hidden = true; };
@@ -133,6 +136,7 @@ window.Studio.app = (() => {
 
   async function enter(project) {
     await store().saveNow();   // finish saving whatever was open before
+    window.Studio.look.close();   // it was showing the last project
     store().load(project);
     $('welcome').hidden = true;
     $('newName').value = '';
@@ -283,7 +287,8 @@ window.Studio.app = (() => {
   function onKey(e) {
     const st = store();
     if (!$('askDialog').hidden) return;   // the "are you sure?" box handles its own keys
-    if (!st.game || !$('welcome').hidden) return;
+    if (!st.game) return;
+    if (!$('welcome').hidden) { if (e.key === 'Escape') $('welcome').hidden = true; return; }
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
     const mod = e.ctrlKey || e.metaKey;
 
