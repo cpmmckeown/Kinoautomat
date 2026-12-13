@@ -2,7 +2,7 @@
 
 **An interactive film tool.**
 
-Kinoautomat is a free, drag-and-drop tool for making interactive documentaries (iDocs), interactive films and full-motion-video (FMV) games. No code needed.
+Kinoautomat is a free, vibe-coded (I have a full statement on my AI use below), drag-and-drop tool for making interactive documentaries (iDocs), interactive films and full-motion-video (FMV) games. No code needed.
 
 You lay scenes out on a map, link them with choices, and watch the real thing play in the preview as you work. Export gives you a folder that runs in any web browser, or a standalone app for Windows, Mac or Linux.
 
@@ -32,8 +32,6 @@ Kinoautomat is free and isn't "signed" by Microsoft or Apple (that costs money e
 The first time, Windows shows **"Windows protected your PC"**. Click **More info**, then **Run anyway**.
 
 ### Mac
-
-There isn't a Mac download on the Releases page yet. Until there is, a Mac version can be built from the code on a Mac (see [Running it from the code](#running-it-from-the-code), then run `npx electron-builder --mac` and look in `dist/`).
 
 To open it the first time, first check your macOS version (Apple menu → **About This Mac**).
 
@@ -182,8 +180,12 @@ Both versions save the player's progress (`localStorage`, one save per game id),
 Also in: hover and click sounds (project-wide, with per-hotspot overrides) and music ducking. Ducking listens to the clip through Web Audio where that works (a web server, or inside Electron); a game opened straight from a folder in a browser falls back to keeping the music down while any clip with sound plays, because browsers give Web Audio silence from `file://`.
 
 
-## Project History
+## Project History and AI use transparency
 
-This started out as custom interface for Twine that I worked on for about 3 years, stubbornly refusing to use AI. 
-Well, I'm sorry to say, this app is now totally removed from Twine and was made predominantly using Claude with my code as an underlying skeleton (that Claude found laughably badly made). 
-There are some positives to this - while I can't profess to knowing how to app works entirely, it is possible to edit and add features much more quickly. So, let's work on this together and make it great. 
+This started out as custom interface for Twine that I worked on for about 4 years, predating the popularity of AI coding agents. I published a conference paper on my initial draft of the project at the 2026 DiGRA conference in Ireland. I was a moderately skilled JS enthusiast (I honestly have forgotten most of my coding knowledge in the time since AI coding agents) and had developed a working prototype. That prototype is long since lost but I know it would probably have taken me another 4 years to get anywhere close to usable.  
+
+I turned to using ChatGPT then eventually Claude to develop new code using my own initial draft as an underlying skeleton. 
+There are lets of positives to this: the app now works, it's entirely free, it can be used without hesitation in other LLMs as a starting point with ease.
+The major downside is that I can't profess to knowing how to app works. As such, please do be cautious while using it though I have checked for possibile vulnerabilities it might introduce many times and can't think of many.
+
+So, in all, let's work on this together and make it great. 
