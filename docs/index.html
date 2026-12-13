@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kinoautomat: free interactive film and iDoc authoring tool</title>
+<meta name="description" content="Make interactive films, interactive documentaries (iDocs) and FMV games without code. A free app for Mac, Windows and Linux, for students and teachers.">
+<link rel="canonical" href="https://cpmmckeown.github.io/Kinoautomat/">
+<meta name="theme-color" content="#17171a">
+<link rel="icon" href="images/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="images/icon.png">
+<link rel="stylesheet" href="style.css">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Kinoautomat">
+<meta property="og:title" content="Kinoautomat: free interactive film and iDoc authoring tool">
+<meta property="og:description" content="Make interactive films, interactive documentaries and FMV games without code. Free and open source, for Mac, Windows and Linux.">
+<meta property="og:url" content="https://cpmmckeown.github.io/Kinoautomat/">
+<meta property="og:image" content="https://cpmmckeown.github.io/Kinoautomat/images/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Kinoautomat logo beside its story map, with scenes joined by lines">
+<meta name="twitter:card" content="summary_large_image">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Kinoautomat",
+  "alternateName": "FMV Studio",
+  "description": "A free, no-code authoring tool for interactive films, interactive documentaries (iDocs) and full-motion-video (FMV) games.",
+  "url": "https://cpmmckeown.github.io/Kinoautomat/",
+  "image": "https://cpmmckeown.github.io/Kinoautomat/images/share.jpg",
+  "screenshot": "https://cpmmckeown.github.io/Kinoautomat/images/story-map.webp",
+  "applicationCategory": "MultimediaApplication",
+  "operatingSystem": "macOS, Windows, Linux",
+  "downloadUrl": "https://github.com/cpmmckeown/Kinoautomat/releases",
+  "license": "https://github.com/cpmmckeown/Kinoautomat/blob/main/LICENSE",
+  "sameAs": "https://github.com/cpmmckeown/Kinoautomat",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "audience": { "@type": "EducationalAudience", "educationalRole": ["student", "teacher", "researcher"] }
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<div class="film" aria-hidden="true"></div>
+
+<header class="top wrap">
+  <a class="name" href="#main"><img src="images/icon.svg" alt="" width="44" height="44">Kinoautomat</a>
+  <nav aria-label="Page">
+    <a href="#features">What it does</a>
+    <a href="#download">Download</a>
+    <a href="#first-time">Opening it</a>
+    <a href="https://github.com/cpmmckeown/Kinoautomat">Code</a>
+  </nav>
+</header>
+
+<main id="main">
+<div class="hero wrap">
+  <h1><b>Kinoautomat:</b> free interactive film and iDoc authoring tool</h1>
+  <p class="lede">Make interactive films, interactive documentaries (iDocs) and full-motion-video (FMV) games without writing code. Lay your scenes out on a map, link them with choices, and watch the result play as you work.</p>
+  <div class="buttons">
+    <a class="button main" href="https://github.com/cpmmckeown/Kinoautomat/releases">Download for free</a>
+    <a class="button" href="#features">See what it does</a>
+  </div>
+  <p class="small">For Mac, Windows and Linux. Open source, with nothing to sign up for.</p>
+  <figure>
+    <img src="images/story-map.webp" width="1920" height="987" fetchpriority="high" alt="The Kinoautomat editor. Ten scenes sit on a story map, joined by lines for choices, a countdown and logic. On the right, the chosen scene plays above its settings.">
+    <figcaption>The story map, with the scene you’re working on playing beside it. The sample story on this page, “The Last Keeper”, was drawn for these screenshots.</figcaption>
+  </figure>
+</div>
+
+<section aria-labelledby="who"><div class="wrap">
+  <h2 id="who">Who it’s for</h2>
+  <div class="columns">
+    <div><h3>Students</h3><p>Turn footage you’ve shot into something an audience can steer. Everything is set with buttons, lists and dragging.</p></div>
+    <div><h3>Teachers</h3><p>Use it in a seminar or for a project. There’s a Windows version that runs without being installed, and a project is one folder that can be handed in as it is.</p></div>
+    <div><h3>Researchers</h3><p>Prototype interactive narratives and documentaries. A project’s structure is saved as a plain, readable JSON file.</p></div>
+  </div>
+</div></section>
+
+<section aria-labelledby="features"><div class="wrap">
+  <h2 id="features">What you can make with it</h2>
+  <p class="narrow">Scenes come in seven kinds. Mix them in one project, from a single branching film to a point-and-click mystery.</p>
+  <div class="shots">
+    <figure>
+      <img src="images/choices.webp" width="1280" height="720" loading="lazy" alt="A lighthouse at sunset with two choices on screen, Row out to the lighthouse and Ask around the harbour, under a countdown bar.">
+      <figcaption><strong>Films with choices</strong>Put choices over a video or picture, with a countdown if you want one. A choice can act at once or wait for the clip to finish.</figcaption>
+    </figure>
+    <figure>
+      <img src="images/video-wall.webp" width="1280" height="720" loading="lazy" alt="A wall of six labelled tiles. Five are dim and grey; the one under the mouse, The light, is in colour with a glowing edge.">
+      <figcaption><strong>Video walls</strong>Show several clips at once and let people explore in their own order. Each one lights up and plays when pointed at.</figcaption>
+    </figure>
+    <figure>
+      <img src="images/point-and-click.webp" width="1920" height="1147" loading="lazy" alt="Arranging a point-and-click room in the editor. A piece of gold glass on a shelf is selected, and a logbook and a staircase are marked as clickable areas.">
+      <figcaption><strong>Point-and-click scenes</strong>Lay pictures, short videos or invisible areas over a background. Players can collect items and use them elsewhere.</figcaption>
+    </figure>
+    <figure>
+      <img src="images/look.webp" width="1920" height="1147" loading="lazy" alt="The Look workspace, with parchment-coloured choice buttons over the lighthouse scene and settings for font, colour, roundness, border and shadow.">
+      <figcaption><strong>Your own look</strong>Change fonts, colours, borders and sizes, or start from a ready-made look such as Noir or Retro pixel. You can use your own font file.</figcaption>
+    </figure>
+    <figure>
+      <img src="images/puzzle.webp" width="1280" height="720" loading="lazy" alt="A round brass lens with three slots. Blue and gold pieces of glass are in place, and the third slot is empty.">
+      <figcaption><strong>Puzzles</strong>Players put the items they’ve found into slots on a board, in a set order if it matters.</figcaption>
+    </figure>
+    <div>
+      <dl class="list" style="grid-template-columns: minmax(0, 1fr)">
+        <div><dt>Close-ups</dt><dd>Look closely at a letter, photo or object, with a magnifying glass and clues to find.</dd></div>
+        <div><dt>Questions</dt><dd>Ask the audience what they think happened, and count the right answers.</dd></div>
+        <div><dt>Logic</dt><dd>Send people to different scenes depending on what they’ve done, found or answered.</dd></div>
+      </dl>
+    </div>
+  </div>
+</div></section>
+
+<section aria-labelledby="also"><div class="wrap">
+  <h2 id="also">From first scene to finished film</h2>
+  <dl class="list">
+    <div><dt>See it as you make it</dt><dd>The preview uses the same player as the finished version.</dd></div>
+    <div><dt>Music, sounds and subtitles</dt><dd>Music can drop while a clip is talking. Subtitles load from .srt or .vtt files.</dd></div>
+    <div><dt>A check before you share</dt><dd>Kinoautomat looks for choices that lead nowhere, scenes nobody can reach and missing files.</dd></div>
+    <div><dt>Export for the web</dt><dd>Get a folder that plays in a web browser, ready to zip and upload to a site such as itch.io.</dd></div>
+    <div><dt>Export as an app</dt><dd>Or make a standalone app for the kind of computer you’re using: Windows, Mac or Linux.</dd></div>
+    <div><dt>Your films stay with you</dt><dd>Projects and footage are kept in a folder on your own computer. Nothing is uploaded.</dd></div>
+  </dl>
+</div></section>
+
+<section aria-labelledby="download"><div class="wrap">
+  <h2 id="download">Download Kinoautomat</h2>
+  <p class="narrow">Every version is on the Releases page on GitHub. Open the newest one, then pick the file for your computer under “Assets”.</p>
+  <table class="table">
+    <thead><tr><th scope="col">Your computer</th><th scope="col">The file to get</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Mac, M1 or later</th><td>The .dmg with “arm64” in its name</td></tr>
+      <tr><th scope="row">Mac, Intel</th><td>The .dmg with “x64” in its name</td></tr>
+      <tr><th scope="row">Windows</th><td>The “Setup” .exe to install it (no admin rights needed), or the “Portable” .exe to run it without installing</td></tr>
+      <tr><th scope="row">Linux</th><td>The .AppImage, or the .deb for Ubuntu and Debian</td></tr>
+    </tbody>
+  </table>
+  <a class="button main" href="https://github.com/cpmmckeown/Kinoautomat/releases">Go to the Releases page</a>
+</div></section>
+
+<section aria-labelledby="first-time"><div class="wrap">
+  <h2 id="first-time">Opening it the first time</h2>
+  <p class="narrow">Windows and macOS will warn you about Kinoautomat, because it isn’t signed with a paid certificate from Microsoft or Apple. You only have to get past the warning once. Only do this with a copy from the Releases page above.</p>
+
+  <details open>
+    <summary>Windows: “Windows protected your PC”</summary>
+    <ol><li>Click <strong>More info</strong>.</li><li>Click <strong>Run anyway</strong>.</li></ol>
+  </details>
+  <details>
+    <summary>macOS 15 (Sequoia) or newer</summary>
+    <ol>
+      <li>Drag Kinoautomat into your <strong>Applications</strong> folder and double-click it.</li>
+      <li>When macOS says it can’t be opened or checked, click <strong>Done</strong>, not <strong>Move to Bin</strong>.</li>
+      <li>Open <strong>System Settings</strong>, then <strong>Privacy &amp; Security</strong>.</li>
+      <li>Scroll down to <strong>Security</strong>. Next to the line about Kinoautomat, click <strong>Open Anyway</strong>. If the line isn’t there, double-click Kinoautomat again and come back.</li>
+      <li>Enter your Mac’s password or use Touch ID, then click <strong>Open Anyway</strong> once more.</li>
+    </ol>
+  </details>
+  <details>
+    <summary>macOS 14 (Sonoma) or older</summary>
+    <ol>
+      <li>Drag Kinoautomat into your <strong>Applications</strong> folder.</li>
+      <li>Hold <strong>Control</strong> and click it, then choose <strong>Open</strong>.</li>
+      <li>Click <strong>Open</strong> again in the box that appears.</li>
+    </ol>
+  </details>
+  <details>
+    <summary>macOS says it “is damaged and can’t be opened”</summary>
+    <p>This can be a stronger version of the same block. If you downloaded it from the Releases page, open <strong>Terminal</strong> (in Applications, then Utilities), paste this line and press Return. It removes the “downloaded from the internet” mark from Kinoautomat only.</p>
+    <pre tabindex="0"><code>xattr -dr com.apple.quarantine "/Applications/Kinoautomat.app"</code></pre>
+  </details>
+</div></section>
+
+<section aria-labelledby="name"><div class="wrap">
+  <h2 id="name">Where the name comes from</h2>
+  <div class="narrow">
+    <p><em>Kinoautomat</em> was a 1967 film by Radúz Činčera, shown in the Czechoslovak Pavilion at Expo 67 in Montreal. At set points the film stopped and the audience voted on what should happen next. It’s often called the first interactive film.</p>
+    <p>This tool borrows the name. It isn’t connected with the original film or its makers. It follows the tradition of authoring tools built in universities for interactive digital narrative, such as Hartmut Koenitz’s ASAPS. It used to be called FMV Studio, and projects made with FMV Studio still open in it.</p>
+  </div>
+</div></section>
+
+<section aria-labelledby="open"><div class="wrap">
+  <h2 id="open">Free and open source</h2>
+  <p class="narrow">Kinoautomat was made by an academic for students, and is shared under the MIT licence. You can read the code, change it, report a problem or suggest something on GitHub.</p>
+  <div class="buttons">
+    <a class="button" href="https://github.com/cpmmckeown/Kinoautomat">See the code on GitHub</a>
+    <a class="button" href="https://github.com/cpmmckeown/Kinoautomat/issues">Report a problem</a>
+  </div>
+</div></section>
+</main>
+
+<footer><div class="wrap">Kinoautomat, an interactive film tool. This page has no cookies, adverts or tracking of its own.</div></footer>
+</body>
+</html>
