@@ -57,6 +57,10 @@ xattr -dr com.apple.quarantine "/Applications/Kinoautomat.app"
 
 Then open Kinoautomat normally.
 
+## A sample game
+
+[The Last Keeper](https://kinoautomat.app/#demo) is a short lighthouse mystery that uses all seven scene types. The download has a version to play in a browser, and the project to open in Kinoautomat and take apart.
+
 ## Running it from the code
 
 ```bash
@@ -85,7 +89,7 @@ A release has:
 - `Kinoautomat <version> Portable.exe`: a single file that runs without installing, handy on locked-down school machines
 - `.AppImage` and `.deb` for Linux
 
-To build on your own computer instead, `npm run build` makes the version for that system in `dist/`. The welcome screen shows which version is running. The app icon is `build/icon.png` (1024×1024); electron-builder makes the Windows, Mac and Linux icons from it. None of the builds are code-signed yet, so Windows SmartScreen and macOS Gatekeeper will warn the first time they're opened.
+To build on your own computer instead, `npm run build` makes the version for that system in `dist/`. The start window shows which version is running (**Projects** in the top bar, or File → Start Window, brings it back). The app icon is `build/icon.png` (1024×1024); electron-builder makes the Windows, Mac and Linux icons from it. None of the builds are code-signed yet, so Windows SmartScreen and macOS Gatekeeper will warn the first time they're opened.
 
 ## How it fits together
 
@@ -171,7 +175,7 @@ The menu title can have its own font, and subtitles can use the game's font or s
 **Export game** offers two versions; the project itself is untouched either way.
 
 - **For the web**: `<title> (web)/`, with `index.html`, the player, `game.js` (the game data), only the media the game uses, and the built-in fonts it uses (from `runtime/fonts/`, with their licences, so no internet is needed). A Maker's own font file is packed inside `game.js` itself, so it can't be left behind when the folder is uploaded, and no browser can refuse to load it from disk.
-- **As a Windows / Mac / Linux app**: Kinoautomat copies its own Electron runtime, puts the web version inside it with the small shell in `desktop/`, and stamps on the game's name and icon (Windows uses `rcedit`; a Mac app gets an `.icns`, an edited `Info.plist` and an ad-hoc `codesign`). It always makes an app for the kind of computer Kinoautomat is running on. The Mac path has not been tested yet.
+- **As a Windows / Mac / Linux app**: Kinoautomat copies its own Electron runtime, puts the web version inside it with the small shell in `desktop/`, and stamps on the game's name and icon (Windows uses `rcedit`; a Mac app gets an `.icns`, an edited `Info.plist` and an ad-hoc `codesign`). It always makes an app for the kind of computer Kinoautomat is running on.
 
 Games exported as apps aren't signed either, so their players meet the same warning the first time. Point them at the [Download](#download) instructions above (they work the same for any app, with the game's name in place of Kinoautomat).
 

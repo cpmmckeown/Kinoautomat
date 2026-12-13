@@ -46,6 +46,9 @@ figcaption strong { display: block; color: var(--text); font-size: 18px; }
 .hero figure { margin-top: 36px; }
 .shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 28px; margin-top: 30px; }
 
+.demo { align-items: center; margin-top: 0; }
+.small.after { margin: 12px 0 0; }
+
 .columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 36px; }
 .columns p { color: var(--muted); margin: 0; }
 .list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 44px; margin: 0; }
