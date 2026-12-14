@@ -166,7 +166,7 @@ function safeName(name) {
 async function readProject(dir) {
   dir = path.resolve(dir);
   const game = JSON.parse(await fsp.readFile(path.join(dir, PROJECT_FILE), 'utf8'));
-  if (!PROJECT_FORMATS.includes(game.format)) throw new Error('That file isn’t an Kinoautomat project.');
+  if (!PROJECT_FORMATS.includes(game.format)) throw new Error('That file isn’t a Kinoautomat project.');
   await addRecent(dir, game.title || path.basename(dir));
   return { dir, baseUrl: baseUrl(dir), game };
 }
