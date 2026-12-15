@@ -308,6 +308,7 @@ function usedMedia(game) {
     (s.pages || []).forEach(pg => (pg.clues || []).forEach(c => addActions(c.actions)));
   });
   (game.items || []).forEach(i => add(i.image));
+  ((game.frame || {}).pieces || []).forEach(p => { if (p.kind !== 'text') add(p.file); });
   (game.characters || []).forEach(c => add(c.image));
   add((game.inventory || {}).icon);
   add((game.inventory || {}).iconOpen);

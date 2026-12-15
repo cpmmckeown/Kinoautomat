@@ -296,6 +296,7 @@ window.Studio.app = (() => {
     if (e.key === 'Escape' && !$('exportDialog').hidden) { $('exportDialog').hidden = true; return; }
     if (e.key === 'Escape' && window.Studio.preview.exitFull()) return;
     if (window.Studio.look.isOpen()) {   // the Look workspace covers the map: only Esc, undo and redo here
+      if (!mod && window.Studio.look.onKey(e)) { e.preventDefault(); return; }   // nudging the frame
       if (e.key === 'Escape') { window.Studio.look.close(); return; }
       if (typing) return;
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? st.redo() : st.undo(); }

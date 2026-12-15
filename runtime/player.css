@@ -634,3 +634,13 @@
   pointer-events: none;
   animation: fmv-talk-more 1.1s ease-in-out infinite;
 }
+
+/* ── The frame: what stays on screen during play. Clicks go through it to the scene. ── */
+.fmv-frame { position: absolute; inset: 0; z-index: 4; pointer-events: none; display: none; }
+.fmv-frame.on { display: block; }
+.fmv-frame-piece { position: absolute; box-sizing: border-box; overflow: hidden; display: flex; }
+.fmv-frame-piece img { display: block; width: 100%; height: 100%; }
+.fmv-frame-text { flex: 1; display: flex; flex-direction: column; padding: 0 0.4em; line-height: 1.2; white-space: pre-line; overflow-wrap: anywhere; }
+@keyframes fmv-dip { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+/* The inventory button, where it was put in the frame */
+.fmv-bag.frame.plain.on { display: flex; align-items: center; justify-content: center; padding: 0; }

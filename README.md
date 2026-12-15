@@ -144,6 +144,12 @@ Eight types so far:
 
 Things happen through **actions** (go to a scene, give or take an item, show a message, have a conversation, change a variable, play a sound, show a close-up's next picture, and "if… otherwise…" which holds two more lists of actions) and are gated by **conditions** (a variable's value, or whether an item is carried or has been picked up). Both are plain data in `game.json`; the shapes are documented in `editor/js/store.js`.
 
+## Variables in text
+
+Writing that players read can show a variable's value: `There are {days left} days left` becomes "There are 3 days left". This works in conversation lines, messages, choice buttons, questions, video wall labels, panel words and item descriptions. The `{x}` button on those boxes puts a variable in at the cursor. Capitals and spaces at the ends of the name don't matter; yes/no variables show as "yes" or "no", and numbers are rounded to two decimal places. Anything in curly brackets that isn't a variable's name is shown as it's written, and Check points it out. Renaming a variable changes the text that shows it.
+
+The text is filled in by the player (`_fill` in `runtime/player.js`) when it appears, so `game.json` keeps the names. Panel words already on screen change as soon as the variable does. To say different things depending on a value, use two lines (or choices) with "Only show if…" rather than anything inside the brackets.
+
 ## Conversations
 
 People can talk over a video or point-and-click scene (**Conversation**, in the scene's form), or when something is clicked, used or solved (the action **Have a conversation**). Each character has a name, a portrait, a colour for their name and a usual place for their box; a single line can have its own portrait, recorded voice, place or condition. Conversations can be written line by line, or as a script that can be pasted in:
@@ -171,13 +177,19 @@ In `game.json`, the people are in `game.characters`, a scene's own conversation 
 7. Scenes made of several moving parts:
    - ✅ Characters and conversations (stage 1)
    - ✅ Panels scenes: split screens and boxes that move from moment to moment (stage 2)
-   - a frame that stays on screen from scene to scene (stage 3), planned like this:
-     - It's made once, in a Frame tab in Look, from pieces arranged like panels: words, pictures and the inventory button. Words can be fixed, show the scene's name (a new, optional "name players see"), or show a variable.
-     - It's on in every scene unless switched off there. A scene can reword or hide a piece, or add its own; only those differences are saved, so changes in Look still reach every scene.
-     - It sits over the scene and its fades, so it stays put between scenes (or can fade with them), and under conversations, choices and menus. Clicks pass through everything but the inventory button.
-     - The inventory button moves into the frame and can go anywhere. It keeps its own on/off in each scene, and can be switched on in any type of scene. Existing games keep it where it is now.
-     - Later: the scene shrinking into a window drawn in the frame (hotspots included), more than one frame per game, and more clickable pieces such as a map or notebook.
+   - ✅ Variables shown in any text players read
+   - ✅ A frame that stays on screen from scene to scene, with the inventory button in it (stage 3). Still to come: the scene shrinking into a window drawn in the frame (hotspots included), a scene adding pieces of its own, more than one frame per game, and more clickable pieces such as a map or notebook
    - custom scene types written in code, if people still hit limits (stage 4)
+
+## The frame
+
+What stays on screen during play: a title, the scene's name, a day counter, a score, objectives, the inventory button. It's made once, under Look → Frame, from words and pictures dragged into place on the preview (they snap to the screen's edges, middle and safe margin, and to each other; Alt places them freely). Every new game starts without one, for a pure film.
+
+- It's stored in `game.frame`: `pieces` (words or pictures, each with a position on the 1920 × 1080 screen, a box style and an optional "only show if…") and `fade`.
+- Words can show variables and `{scene}`, the scene's "name players see" (`scene.title`, or its own name if that's empty), so a frame can say "`{scene}` · Day `{day}`". They change as soon as the variable does.
+- It's on in every scene unless the scene switches it off. A scene can hide a piece or give it its own words (`scene.frame = { off, changes: { piece id: { hide, text } } }`); only those changes are saved, so changes made in Look still reach every scene. Close-ups and puzzles show the frame of the scene they open over.
+- It sits over the scene and its transitions, so it stays put when the scene changes (or, if the Maker picks it, fades out and in with the scene). Choices, conversations, close-ups, the inventory and menus go over it, and clicks pass through it.
+- The inventory button can go in a corner, as before, or anywhere: drag it in Look → Frame (`game.inventory.corner = 'frame'` and `place`). Any scene can show it with "Show the inventory button" (`scene.showInventory`); point-and-click scenes, close-ups and puzzles show it unless it's switched off, as before.
 
 ## Subtitles
 
@@ -185,7 +197,7 @@ Each video scene can take an `.srt` or `.vtt` file (under On screen, or drop it 
 
 ## The look of a game
 
-**Look** (top bar) opens a workspace over the map. On the left, the real player shows one part of the interface at a time (choices and the countdown, questions, messages, conversations, the inventory, close-ups, the menu, subtitles), with example text over a still from the game; on the right are that part's settings. Start from a ready-made look (Clean documentary, Noir, Retro pixel, Parchment, Neon) or change anything by hand: fonts, colours, see-through, borders, shadows, roundness, sizes and positions. It's all stored in `game.theme`, and undo works as everywhere else.
+**Look** (top bar) opens a workspace over the map. On the left, the real player shows one part of the interface at a time (choices and the countdown, questions, messages, conversations, the inventory, close-ups, the menu, subtitles, and the frame, which is arranged there by dragging), with example text over a still from the game; on the right are that part's settings. Start from a ready-made look (Clean documentary, Noir, Retro pixel, Parchment, Neon) or change anything by hand: fonts, colours, see-through, borders, shadows, roundness, sizes and positions. It's all stored in `game.theme`, and undo works as everywhere else.
 
 Under the hood it's plain CSS: `runtime/player.css` styles everything, and each setting is a CSS variable (`--fmv-btn-radius`, `--fmv-say-bg` and so on) that `player.js` sets from the theme.
 

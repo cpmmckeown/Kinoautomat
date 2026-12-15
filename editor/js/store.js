@@ -194,7 +194,32 @@ window.Studio.store = (() => {
   }
 
   function defaultInventory() {
-    return { icon: '', iconOpen: '', corner: 'bottom-left', size: 150 };
+    // corner: 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right' | 'frame' (where it's put in Look → Frame: place)
+    return { icon: '', iconOpen: '', corner: 'bottom-left', size: 150, place: { x: 40, y: 890, w: 150, h: 150 } };
+  }
+
+  /**
+   * The frame: what stays on screen during play, over every scene (unless a scene switches it off).
+   *   pieces  words and pictures, laid out on the 1920 × 1080 screen. Later ones sit on top. See emptyFramePiece().
+   *   fade    false: it stays put when the scene changes; true: it fades out and in with the scene
+   * Each scene can change it: scene.frame = { off, changes: { piece id: { hide, text } } }.
+   */
+  function defaultFrame() {
+    return { pieces: [], fade: false };
+  }
+
+  function emptyFramePiece(kind, name) {
+    const text = kind === 'text';
+    return {
+      id: uid('piece'), name: name || (text ? 'Words' : 'Picture'),
+      kind: text ? 'text' : 'image',   // 'text' | 'image'
+      text: text ? 'Your words' : '',  // can show variables, and {scene}: the scene's name
+      file: '', fit: 'contain',
+      x: 60, y: 40, w: text ? 700 : 300, h: text ? 90 : 300,
+      textSize: 40, textColor: '#ffffff', align: 'left', valign: 'middle', bold: false,
+      color: '#000000', opacity: 0, borderColor: '#ffffff', borderWidth: 0, radius: 0,
+      condition: null,
+    };
   }
 
   // Scene types:
@@ -252,6 +277,9 @@ window.Studio.store = (() => {
         sound: false, labels: true,
       },
       inventory:   true, // point-and-click, close-up and puzzle: show the inventory button here
+      showInventory: false,  // any other type: show the inventory button here
+      title:       '',   // the name players see, where the frame shows {scene} (empty: the scene's own name)
+      frame:       { off: false, changes: {} },   // this scene's changes to the frame (see defaultFrame)
       subtitles:   { file: '', cues: [] },   // video scenes: the .srt/.vtt it came from, and its lines [{ start, end, text }] in seconds
       uses:        [],   // point-and-click, close-up and puzzle: [{ id, item, actions }] — what using an item here does
       // Close-up only:
@@ -470,6 +498,7 @@ window.Studio.store = (() => {
       items:      [],   // [{ id, name, image, description }]
       characters: [],   // people in conversations: [{ id, name, image (portrait), color (of the name), side: 'left'|'right', place ('' = the usual) }]
       inventory:  defaultInventory(),
+      frame:      defaultFrame(),
       audio:      defaultAudio(),
       saving:     { enabled: true },                    // let players continue where they left off
       subtitles:  defaultSubtitles(),                   // how subtitles look (each video scene has its own lines)
@@ -489,6 +518,9 @@ window.Studio.store = (() => {
     g.items     = g.items || [];
     g.characters = g.characters || [];
     g.inventory = Object.assign(defaultInventory(), g.inventory);
+    g.inventory.place = Object.assign(defaultInventory().place, g.inventory.place);
+    g.frame     = Object.assign(defaultFrame(), g.frame);
+    g.frame.pieces = (g.frame.pieces || []).map(p => Object.assign(emptyFramePiece(p.kind), p));
     g.audio     = Object.assign(defaultAudio(), g.audio);
     g.id        = g.id || uid('game');
     g.saving    = Object.assign({ enabled: true }, g.saving);
@@ -496,7 +528,7 @@ window.Studio.store = (() => {
     g.desktop   = Object.assign({ icon: '', fullscreen: false }, g.desktop);
     g.scenes    = (g.scenes || []).map(s => {
       const d = emptyScene(s.name, s.x, s.y, s.type);
-      ['media', 'whenEnds', 'showChoices', 'timer', 'music', 'transition', 'magnifier', 'whenClosed', 'end', 'linger', 'wall', 'subtitles', 'puzzle', 'dialogue'].forEach(k => { s[k] = Object.assign(d[k], s[k]); });
+      ['media', 'whenEnds', 'showChoices', 'timer', 'music', 'transition', 'magnifier', 'whenClosed', 'end', 'linger', 'wall', 'subtitles', 'puzzle', 'dialogue', 'frame'].forEach(k => { s[k] = Object.assign(d[k], s[k]); });
       const scene = Object.assign(d, s);
       scene.actions.forEach(a => { a.type = a.type || 'set'; });   // projects from before actions had types
       scene.hotspots = scene.hotspots.map(h => Object.assign(hotspotSounds(), slotFields(), motionFields(), h));
@@ -815,6 +847,7 @@ window.Studio.store = (() => {
       conversations(s).forEach(lines => out.push(...lines));
     });
     actionLists().forEach(list => out.push(...list));
+    out.push(...game.frame.pieces);
     return out;
   }
 
@@ -896,6 +929,59 @@ window.Studio.store = (() => {
   }
 
   /** Remove a variable along with any action or condition that used it. */
+  // ── Variables shown in text ──────────────────────────────────
+  // Text anywhere players read it can show a variable's value: "{days left}". The player fills these in.
+  const VAR_IN_TEXT = /\{([^{}\n]{1,80})\}/g;
+  const varKey = name => String(name || '').trim().toLowerCase();
+
+  /** Calls fn(text, scene, replace) for every piece of writing in the game that has curly brackets in it. */
+  function eachText(g, fn) {
+    const walk = (x, scene) => {
+      if (!x || typeof x !== 'object') return;
+      Object.keys(x).forEach(k => {
+        if (k === 'subtitles' || k === 'media') return;
+        const v = x[k];
+        if (typeof v === 'string') { if (v.includes('{')) fn(v, scene, now => { x[k] = now; }); }
+        else walk(v, scene);
+      });
+    };
+    (g.scenes || []).forEach(s => walk(s, s));
+    walk(g.items, null);
+    walk(g.frame, null);
+  }
+
+  /** The names in curly brackets in a piece of text. */
+  function varsIn(text) { return [...String(text || '').matchAll(VAR_IN_TEXT)].map(m => m[1]); }
+
+  /** After a variable is renamed: text that showed it uses the new name. */
+  function renameInText(before, after) {
+    if (!varKey(before) || !varKey(after) || varKey(before) === varKey(after)) return;
+    eachText(game, (text, scene, replace) => {
+      const now = text.replace(VAR_IN_TEXT, (all, name) => varKey(name) === varKey(before) ? '{' + after.trim() + '}' : all);
+      if (now !== text) replace(now);
+    });
+  }
+
+  // ── The frame ─────────────────────────────────────────────────
+  function addFramePiece(kind, name) {
+    const p = emptyFramePiece(kind, name);
+    const n = game.frame.pieces.length;
+    p.y += (n % 8) * 40;   // so new ones don't land exactly on top of each other
+    game.frame.pieces.push(p);
+    return p;
+  }
+
+  function deleteFramePiece(id) {
+    game.frame.pieces = game.frame.pieces.filter(p => p.id !== id);
+    game.scenes.forEach(s => { delete s.frame.changes[id]; });
+  }
+
+  /** This scene's change to a piece of the frame, made when first needed. */
+  function frameChange(s, id) {
+    s.frame.changes[id] = s.frame.changes[id] || { hide: false, text: '' };
+    return s.frame.changes[id];
+  }
+
   function deleteVariable(id) {
     game.variables = game.variables.filter(v => v.id !== id);
     prune(a => a.type === 'set' && a.variable === id, c => !!c && c.variable === id);
@@ -1038,6 +1124,7 @@ window.Studio.store = (() => {
     boxes, setMoment, addPanel, showPanel, deletePanel, addMoment, deleteMoment, applyLayout, LAYOUTS,
     addScene, duplicateScene, deleteScene, addChoice, addHotspot, emptyAction,
     emptyLine, conversations, toScript, fromScript, addCharacter, deleteCharacter,
-    addVariable, deleteVariable, addItem, deleteItem, problems, parseSubtitles, describe, firstCondition, sceneActionLists,
+    addFramePiece, deleteFramePiece, frameChange,
+    addVariable, deleteVariable, eachText, varsIn, varKey, renameInText, addItem, deleteItem, problems, parseSubtitles, describe, firstCondition, sceneActionLists,
   };
 })();

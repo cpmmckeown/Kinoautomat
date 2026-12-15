@@ -125,6 +125,8 @@
       this.subsText  = el('span');
       this.subsEl.appendChild(this.subsText);
       this.hotspotsEl = el('div', 'fmv-hotspots');
+      this.frameEl   = el('div', 'fmv-frame');   // what stays on screen: titles, scores and so on (see _renderFrame)
+      this.frameEls  = new Map();
       this.sayEl     = el('div', 'fmv-say');
       this.invEl     = el('div', 'fmv-inventory');
       this.bagEl     = el('button', 'fmv-bag');
@@ -204,7 +206,7 @@
       this.gateEl.textContent = 'Click to play';
       this.gateEl.addEventListener('click', () => this._openGate());
       this.timerEl.appendChild(this.timerBar);
-      this.stage.append(this.mediaBox, this.hotspotsEl, this.timerEl, this.promptEl, this.subsEl, this.choicesEl, this.closeEl, this.invEl, this.bagEl, this.talkEl, this.sayEl, this.noteEl);
+      this.stage.append(this.mediaBox, this.hotspotsEl, this.frameEl, this.timerEl, this.promptEl, this.subsEl, this.choicesEl, this.closeEl, this.invEl, this.bagEl, this.talkEl, this.sayEl, this.noteEl);
       this.stage.appendChild(this.menuEl);
       root.append(this.stage, this.gateEl);
 
@@ -268,6 +270,7 @@
       }
       this.current = scene.id;
       this._note('');
+      this._frameIn(tr);
       this._autosave(scene);
       if (this._run(scene.actions)) return;   // an action sent the player somewhere else
       this._applyMusic(scene);
@@ -292,6 +295,7 @@
       this._clearOverlay();
       this._followSubtitles(null);
       this.bagEl.className = 'fmv-bag';
+      this._renderFrame();
     }
 
     /** How to move into a scene: its own setting, or the project's. */
@@ -363,6 +367,7 @@
       if (key(now) !== before) { this.goTo(now.id); return; }
       this._renderHotspots(now);
       this._renderBag(this._active());
+      this._renderFrame();
       this._refreshTalk(now);
       if (this.closeup) this._renderCloseup();
       if (this.choicesShown && this.pendingTarget === null) this._renderChoices(now);
@@ -745,7 +750,7 @@
       this.choicesEl.innerHTML = '';
       (scene.choices || []).filter(c => this._test(c.condition)).forEach(c => {
         const b = el('button', 'fmv-choice');
-        b.textContent = c.label || '…';
+        b.textContent = this._fill(c.label) || '…';
         b.addEventListener('click', () => this._choose(scene, c.target, b));
         this._voice(b);
         this.choicesEl.appendChild(b);
@@ -790,6 +795,42 @@
     // ── Variables ──────────────────────────────────────────────
     _var(id) { return (this.game.variables || []).find(v => v.id === id); }
 
+    /**
+     * Text with variables filled in: "{days left}" becomes the value of the variable called "days left"
+     * (capitals and spaces at the ends don't matter). Anything in curly brackets that isn't a variable's
+     * name is left as it is. Yes/no variables show as "yes" or "no".
+     */
+    _fill(text) {
+      const s = text == null ? '' : String(text);
+      if (!s.includes('{')) return s;
+      const vars = this.game.variables || [];
+      return s.replace(/\{([^{}\n]{1,80})\}/g, (all, name) => {
+        const key = name.trim().toLowerCase();
+        const def = vars.find(v => String(v.name || '').trim().toLowerCase() === key);
+        if (!def && key === 'scene') {   // the name players see for the scene they're in
+          const here = this._scene(this.current);
+          return here ? String(here.title || here.name || '') : '';
+        }
+        if (!def) return all;
+        const v = this.vars[def.id];
+        if (def.type === 'flag') return v ? 'yes' : 'no';
+        if (def.type === 'number') { const n = Number(v) || 0; return String(Math.round(n * 100) / 100); }
+        return v == null ? '' : String(v);
+      });
+    }
+
+    /** Words already on screen that show variables, and frame pieces that are "only shown if…". */
+    _varsChanged() {
+      this._renderFrame();
+      if (!this.panels) return;
+      const scene = this._scene(this.current);
+      this.panels.els.forEach((box, id) => {
+        const panel = scene && (scene.panels || []).find(p => p.id === id);
+        const words = box.querySelector('.fmv-panel-text');
+        if (panel && words && words.textContent !== this._fill(panel.text)) words.textContent = this._fill(panel.text);
+      });
+    }
+
     _typed(def, value) {
       if (def.type === 'number') return Number(value) || 0;
       if (def.type === 'flag')   return value === true || value === 'true';
@@ -814,12 +855,13 @@
             if (a.op === 'add')           this.vars[def.id] = now + (Number(a.value) || 0);
             else if (a.op === 'subtract') this.vars[def.id] = now - (Number(a.value) || 0);
             else                          this.vars[def.id] = this._typed(def, a.value);
+            this._varsChanged();
             break;
           }
           case 'give':
             if (!this._item(a.item)) break;
             if (this.found.has(a.item)) {          // each item can only be picked up once
-              if (a.already) this._say(a.already);
+              if (a.already) this._say(this._fill(a.already));
             } else {
               this.found.add(a.item);
               this.items.push(a.item);
@@ -827,12 +869,14 @@
               void this.bagEl.offsetWidth;
               this.bagEl.classList.add('pulse');
             }
+            this._renderFrame();
             break;
           case 'take':
             this.items = this.items.filter(i => i !== a.item);
+            this._renderFrame();
             break;
           case 'message':
-            this._say(a.text);
+            this._say(this._fill(a.text));
             break;
           case 'then':
             a.fn();
@@ -947,6 +991,7 @@
         quiz.picked[quiz.index] = a;
         const def = this._var(q.variable);
         if (def) this.vars[def.id] = this._typed(def, a.label);
+        this._varsChanged();
         quiz.index++;
         this._ask(scene);
       }]));
@@ -969,7 +1014,7 @@
 
     /** A line of text with a row of buttons under it, using the same look as choices. */
     _buttons(text, buttons) {
-      this.promptEl.textContent = text || '';
+      this.promptEl.textContent = this._fill(text);
       this.promptEl.classList.remove('on');
       void this.promptEl.offsetWidth;
       this.promptEl.classList.toggle('on', !!text);
@@ -977,7 +1022,7 @@
       this.choicesEl.classList.remove('on', 'locked');
       buttons.forEach(([label, fn]) => {
         const b = el('button', 'fmv-choice');
-        b.textContent = label || '…';
+        b.textContent = this._fill(label) || '…';
         b.addEventListener('click', fn);
         this._voice(b);
         this.choicesEl.appendChild(b);
@@ -1050,7 +1095,7 @@
         }
         if (t.label) {
           const label = el('span', 'fmv-tile-label');
-          label.textContent = t.label;
+          label.textContent = this._fill(t.label);
           tile.appendChild(label);
         }
         const start = () => {
@@ -1215,7 +1260,7 @@
         box.appendChild(m);
       }
       if (clicks) {
-        box.setAttribute('aria-label', panel.kind === 'text' ? panel.text || panel.name : panel.name || 'Panel');
+        box.setAttribute('aria-label', panel.kind === 'text' ? this._fill(panel.text) || panel.name : panel.name || 'Panel');
         box.addEventListener('click', e => {
           e.stopPropagation();   // this click is for the panel, not for moving on
           if (this.holdAt !== null) return;
@@ -1240,7 +1285,7 @@
       });
       const words = box.querySelector('.fmv-panel-text');
       if (words) {
-        if (words.textContent !== (panel.text || '')) words.textContent = panel.text || '';
+        if (words.textContent !== this._fill(panel.text)) words.textContent = this._fill(panel.text);
         Object.assign(words.style, { color: panel.textColor || '#ffffff', fontSize: num(panel.textSize, 40) + 'px',
           textAlign: panel.align || 'left', fontWeight: panel.bold ? '700' : 'normal' });
         words.style.justifyContent = { top: 'flex-start', bottom: 'flex-end' }[panel.valign] || 'center';
@@ -1352,7 +1397,7 @@
 
     _renderBag(scene) {
       const inv = this.game.inventory || {};
-      const show = !!scene && ['hotspots', 'closeup', 'puzzle'].includes(scene.type) && scene.inventory !== false
+      const show = !!scene && (['hotspots', 'closeup', 'puzzle'].includes(scene.type) ? scene.inventory !== false : scene.showInventory === true)
         && (this.game.items || []).length > 0;
       if (!show) {
         this.bagEl.className = 'fmv-bag';
@@ -1363,6 +1408,7 @@
       const pulse = this.bagEl.classList.contains('pulse');
       const file  = open ? (inv.iconOpen || inv.icon) : inv.icon;
       this.bagEl.className = 'fmv-bag on ' + (inv.corner || 'bottom-left') + (file ? '' : ' plain') + (pulse ? ' pulse' : '');
+      this._placeBag();
       this.bagEl.innerHTML = '';
       if (file) {
         const img = el('img');
@@ -1372,6 +1418,79 @@
         this.bagEl.appendChild(img);
       } else {
         this.bagEl.textContent = open ? 'Close' : 'Items';
+      }
+    }
+
+    /** The inventory button's place, when it's been put somewhere in the frame rather than in a corner. */
+    _placeBag() {
+      const inv = this.game.inventory || {};
+      const at = inv.corner === 'frame' && inv.place;
+      Object.assign(this.bagEl.style, at ? { left: at.x + 'px', top: at.y + 'px', width: at.w + 'px', height: at.h + 'px' }
+        : { left: '', top: '', width: '', height: '' });
+    }
+
+    // ── The frame ──────────────────────────────────────────────
+    /**
+     * Draw the frame for the scene the player is in: game.frame's pieces, less any this scene hides or that are
+     * "only shown if…" something that isn't true, with this scene's own words where it has them. Pieces already
+     * on screen are kept, so nothing flickers. In the Look workspace (`always`) it shows even where it's off.
+     */
+    _renderFrame(always) {
+      const f = this.game.frame || {};
+      const scene = this._scene(this.current);
+      const own = (scene && scene.frame) || {};
+      const on = !!scene && (always || !own.off) && (f.pieces || []).length > 0;
+      this.frameEl.classList.toggle('on', on);
+      const now = new Map();
+      const num = (v, d) => (typeof v === 'number' && !isNaN(v) ? v : d);
+      (on ? f.pieces : []).forEach(p => {
+        const change = (own.changes || {})[p.id] || {};
+        if ((change.hide && !always) || !this._test(p.condition)) return;
+        const kind = p.kind === 'text' ? 'text' : 'image|' + (p.file || '');
+        let box = this.frameEls.get(p.id);
+        if (!box || box.dataset.kind !== kind) {
+          box = el('div', 'fmv-frame-piece');
+          box.dataset.kind = kind;
+          if (p.kind === 'text') box.appendChild(el('div', 'fmv-frame-text'));
+          else if (p.file) { const img = el('img'); img.alt = ''; img.draggable = false; img.src = this._url(p.file); box.appendChild(img); }
+        }
+        Object.assign(box.style, {
+          left: num(p.x, 0) + 'px', top: num(p.y, 0) + 'px', width: num(p.w, 100) + 'px', height: num(p.h, 100) + 'px',
+          background: rgba(p.color || '#000000', num(p.opacity, 0)),
+          border: num(p.borderWidth, 0) + 'px solid ' + (p.borderColor || '#ffffff'),
+          borderRadius: num(p.radius, 0) + 'px',
+        });
+        const words = box.querySelector('.fmv-frame-text');
+        if (words) {
+          const text = this._fill(change.text && change.text.trim() ? change.text : p.text);
+          if (words.textContent !== text) words.textContent = text;
+          Object.assign(words.style, { color: p.textColor || '#ffffff', fontSize: num(p.textSize, 40) + 'px',
+            textAlign: p.align || 'left', fontWeight: p.bold ? '700' : 'normal',
+            justifyContent: { top: 'flex-start', bottom: 'flex-end' }[p.valign] || 'center' });
+        }
+        const img = box.querySelector('img');
+        if (img) img.style.objectFit = p.fit === 'cover' ? 'cover' : 'contain';
+        now.set(p.id, box);
+      });
+      const list = [...now.values()];
+      if (list.length !== this.frameEl.children.length || list.some((b, i) => this.frameEl.children[i] !== b)) this.frameEl.replaceChildren(...list);
+      this.frameEls = now;
+    }
+
+    /** A new scene: the frame stays put and just changes, or (if the Maker chose) fades with the scene. */
+    _frameIn(tr) {
+      clearTimeout(this.frameTimer);
+      const fade = (this.game.frame || {}).fade && tr && tr.ms > 0;
+      this.frameEl.style.animation = 'none';
+      if (!fade) { this._renderFrame(); return; }
+      void this.frameEl.offsetWidth;
+      if (this.frameEl.classList.contains('on')) {   // out and back in, changing while it can't be seen
+        this.frameEl.style.animation = `fmv-dip ${tr.ms}ms ease both`;
+        this.frameTimer = setTimeout(() => this._renderFrame(), tr.ms / 2);
+      } else {                                         // it was off: in with the new scene
+        this.frameEl.style.animation = `fmv-dip ${tr.ms}ms ease both`;
+        this._renderFrame();
+        this.frameEl.style.animationDelay = `-${tr.ms / 2}ms`;   // start from the dark middle of the dip
       }
     }
 
@@ -1443,7 +1562,7 @@
         this.goTo(item.closeup);
         return;
       }
-      this._say(item.description || item.name);
+      this._say(this._fill(item.description) || item.name);
     }
 
     // ── Close-ups ──────────────────────────────────────────────
@@ -1688,7 +1807,7 @@
       if (!slots.length || !slots.every(s => placed.includes(s.id))) return;
       const p = scene.puzzle || {};
       if (p.ordered && !slots.every((s, i) => placed[i] === s.id)) {
-        this._say(p.wrongText || 'Nothing happens.');
+        this._say(this._fill(p.wrongText) || 'Nothing happens.');
         return;
       }
       if (!this.noticed) this.noticed = new Set();
@@ -1790,8 +1909,9 @@
       if (image && this.talkPic.getAttribute('src') !== this._url(image)) this.talkPic.src = this._url(image);
       this.talkName.textContent = name;
       this.talkName.style.color = (who && who.color) || '';
-      this.talkSaid.textContent = (who ? who.name + ': ' : '') + line.text;
-      this.talk.letters = Array.from(line.text);
+      const said = this._fill(line.text);
+      this.talkSaid.textContent = (who ? who.name + ': ' : '') + said;
+      this.talk.letters = Array.from(said);
       this.talkEl.classList.add('on');
       if (key !== this.talk.key) {   // someone else is speaking, or they've moved: bring the box in afresh
         this.talkBox.style.animation = 'none';
@@ -1875,7 +1995,7 @@
       const line = found[t.at];
       const was  = t.letters.join('');
       this._drawLine(line);
-      if (line.text !== was) this._typeAll();
+      if (this._fill(line.text) !== was) this._typeAll();
     }
 
     // ── Messages and sounds ────────────────────────────────────
@@ -2265,9 +2385,22 @@
         const speed = (this.game.theme || {}).talkSpeed;
         if (speed !== this.shownSpeed) this._type(); else this._typeAll();
         this.shownSpeed = speed;
+      } else if (part === 'frame') {
+        this.current = s.sceneId || this.game.startScene;   // for {scene}; it isn't started
+        (this.game.variables || []).forEach(v => { this.vars[v.id] = this._typed(v, v.value); });   // their starting values
+        this._renderFrame(true);
+        const inv = this.game.inventory || {};
+        if ((this.game.items || []).length) {
+          this.bagEl.className = 'fmv-bag on ' + (inv.corner || 'bottom-left') + (inv.icon ? '' : ' plain');
+          this._placeBag();
+          this.bagEl.innerHTML = '';
+          if (inv.icon) { const img = el('img'); img.src = this._url(inv.icon); this.bagEl.appendChild(img); }
+          else this.bagEl.textContent = 'Items';
+        }
       } else if (part === 'items') {
         const inv = this.game.inventory || {};
         this.bagEl.className = 'fmv-bag on ' + (inv.corner || 'bottom-left') + (inv.icon ? '' : ' plain');
+        this._placeBag();
         this.bagEl.innerHTML = '';
         if (inv.iconOpen || inv.icon) {
           const img = el('img');

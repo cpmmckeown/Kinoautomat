@@ -86,6 +86,7 @@ window.Studio.inspector = (() => {
       : scene.type === 'gallery' ? wallForm(scene)
       : scene.type === 'panels' ? panelsForm(scene)
       : sceneForm(scene));
+    if (scene && !hotspot) form.push(frameSection(scene));
     root.append(...form.filter(part => part != null && part !== false));   // append() would print a null as the word "null"
     root.scrollTop = scroll;
 
@@ -120,15 +121,64 @@ window.Studio.inspector = (() => {
 
   /** Text box. Updates the preview as you type; adds one undo step when you leave the field. */
   function textInput(value, set, props) {
-    return h('input', Object.assign({
+    const { vars, ...rest } = props || {};
+    const box = h('input', Object.assign({
       type: 'text', value: value == null ? '' : value,
       oninput:  e => { set(e.target.value); store().touch('edit'); },
       onchange: () => store().commit('edit'),
-    }, props));
+    }, rest));
+    return vars ? withVars(box) : box;
+  }
+
+  /**
+   * Writing that players read can show variables: a box with { vars: true } gets a button that puts
+   * "{name}" in at the cursor. The player fills in the value.
+   */
+  function withVars(box) {
+    const button = h('button', { type: 'button', class: 'var-button', title: 'Show a variable here', 'aria-label': 'Insert a variable' }, '{x}');
+    button.addEventListener('mousedown', e => e.preventDefault());   // keep the cursor where it is in the box
+    button.addEventListener('click', e => { e.preventDefault(); varMenu(button, box); });
+    return h('div', { class: 'with-vars' + (box.tagName === 'TEXTAREA' ? ' tall' : '') }, box, button);
+  }
+
+  function varMenu(button, box) {
+    const open = document.querySelector('.var-menu');
+    if (open) { open.remove(); if (open.owner === button) return; }
+    const vars = store().game.variables;
+    const menu = h('div', { class: 'var-menu', role: 'menu' },
+      vars.length ? h('div', { class: 'var-menu-head' }, 'Show the value of…') : null,
+      vars.map(v => h('button', { type: 'button', role: 'menuitem', onclick: () => put(v.name) }, v.name || '(no name)')),
+      vars.some(v => store().varKey(v.name) === 'scene') ? null
+        : h('button', { type: 'button', role: 'menuitem', class: 'builtin', title: 'Its “name players see”, or its own name', onclick: () => put('scene') }, 'scene  (this scene’s name)'),
+      h('p', { class: 'hint' }, vars.length
+        ? 'Players see what it is at that moment: “There are {days left} days left” becomes “There are 3 days left”. Yes/no ones show as “yes” or “no”.'
+        : 'There are no variables yet. Add them in Project settings (click empty space on the map), then show them in any text players read.'));
+    menu.owner = button;
+    const r = button.getBoundingClientRect();
+    Object.assign(menu.style, { top: r.bottom + 4 + 'px', right: Math.max(8, innerWidth - r.right) + 'px' });
+    document.body.appendChild(menu);
+    const first = menu.querySelector('button');
+    if (first) first.focus();
+    const close = () => { menu.remove(); removeEventListener('mousedown', away, true); removeEventListener('keydown', esc, true); };
+    const away = e => { if (!menu.contains(e.target) && e.target !== button) close(); };
+    const esc = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); box.focus(); } };
+    addEventListener('mousedown', away, true);
+    addEventListener('keydown', esc, true);
+    function put(name) {
+      close();
+      box.focus();
+      const from = box.selectionStart == null ? box.value.length : box.selectionStart;
+      const to = box.selectionEnd == null ? from : box.selectionEnd;
+      box.setRangeText('{' + name.trim() + '}', from, to, 'end');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      box.dispatchEvent(new Event('change', { bubbles: true }));
+    }
   }
 
   /** A box for several lines of writing, as tall as what's in it. */
   function textArea(value, set, props) {
+    const { vars, ...rest } = props || {};
+    props = rest;
     const fit = e => { e.style.height = 'auto'; if (e.scrollHeight) e.style.height = e.scrollHeight + 2 + 'px'; };
     const box = h('textarea', Object.assign({
       rows: 1,
@@ -137,7 +187,7 @@ window.Studio.inspector = (() => {
     }, props));
     box.value = value || '';
     requestAnimationFrame(() => fit(box));
-    return box;
+    return vars ? withVars(box) : box;
   }
 
   function numberInput(value, set, props) {
@@ -347,12 +397,12 @@ window.Studio.inspector = (() => {
       case 'give':
         return [
           row('Item', itemSelect(a.item, v => { a.item = v; }, defaults)),
-          textInput(a.already, v => { a.already = v; }, { placeholder: 'What to say if they already took it (optional)' }),
+          textInput(a.already, v => { a.already = v; }, { placeholder: 'What to say if they already took it (optional)', vars: true }),
         ];
       case 'take':
         return [row('Item', itemSelect(a.item, v => { a.item = v; }, defaults))];
       case 'message':
-        return [textInput(a.text, v => { a.text = v; }, { placeholder: 'What the player is told' })];
+        return [textInput(a.text, v => { a.text = v; }, { placeholder: 'What the player is told', vars: true })];
       case 'talk':
         return conversation(a.id, a.lines);
       case 'sound':
@@ -417,7 +467,7 @@ window.Studio.inspector = (() => {
     if (asScript) {
       body = [
         textArea(st.toScript(lines), () => {}, {
-          class: 'script', rows: 8, placeholder: 'Anna: Did you hear that?\nBen: Hear what?\nThe lights go out.',
+          class: 'script', rows: 8, vars: true, placeholder: 'Anna: Did you hear that?\nBen: Hear what?\nThe lights go out.',
           // Read when you leave the box rather than at every key, so half-typed names don't become characters
           onchange: e => {
             const made = st.fromScript(lines, e.target.value);
@@ -434,7 +484,7 @@ window.Studio.inspector = (() => {
           const extras = [l.image, l.place, l.sound].filter(Boolean).length;
           return h('div', { class: 'card line', 'data-line': l.id },
             h('div', { class: 'card-row' }, characterSelect(l), ...listButtons(lines, i, 'Remove this line')),
-            textArea(l.text, v => { l.text = v; }, { placeholder: l.character ? 'What they say' : 'What the narrator says' }),
+            textArea(l.text, v => { l.text = v; }, { placeholder: l.character ? 'What they say' : 'What the narrator says', vars: true }),
             more ? h('div', { class: 'row' }, h('span', { class: 'row-label' }, 'Portrait'),
               filePicker('image', l.image, v => { l.image = v; }, { optional: true, empty: 'Their usual one' })) : null,
             more ? h('div', { class: 'row' }, h('span', { class: 'row-label' }, 'Voice'),
@@ -647,7 +697,7 @@ window.Studio.inspector = (() => {
 
     const list = s.choices.map((c, i) => h('div', { class: 'card' },
       h('div', { class: 'card-row' },
-        textInput(c.label, val => { c.label = val; }, { placeholder: 'What the button says' }),
+        textInput(c.label, val => { c.label = val; }, { placeholder: 'What the button says', vars: true }),
         ...listButtons(s.choices, i, 'Remove this choice')),
       row('Goes to', sceneSelect(s, c.target, val => { c.target = val; })),
       conditionEditor(c, 'Only show if', '+ Only show if…')));
@@ -757,7 +807,7 @@ window.Studio.inspector = (() => {
       h('div', { class: 'card-row' },
         h('span', { class: 'card-title' }, `Question ${i + 1}`),
         ...listButtons(s.questions, i, 'Remove this question')),
-      textInput(q.text, v => { q.text = v; }, { placeholder: 'What the player is asked' }),
+      textInput(q.text, v => { q.text = v; }, { placeholder: 'What the player is asked', vars: true }),
       ...q.answers.map((a, j) => h('div', { class: 'answer' },
         h('div', { class: 'card-row' },
           textInput(a.label, v => { a.label = v; }, { placeholder: 'An answer' }),
@@ -785,7 +835,7 @@ window.Studio.inspector = (() => {
         } }, '+ Add question')),
       section('After the last question',
         checkbox('Show their answers and ask if they’re sure', end.confirm, v => { end.confirm = v; }, 'structure'),
-        end.confirm ? textInput(end.text, v => { end.text = v; }, { placeholder: 'Are you sure?' }) : null,
+        end.confirm ? textInput(end.text, v => { end.text = v; }, { placeholder: 'Are you sure?', vars: true }) : null,
         end.confirm ? row('“Yes” button', textInput(end.confirmLabel, v => { end.confirmLabel = v; })) : null,
         end.confirm ? row('“No” button', textInput(end.retryLabel, v => { end.retryLabel = v; })) : null,
         end.confirm ? hint('“No” lets them answer all the questions again.') : null,
@@ -809,7 +859,7 @@ window.Studio.inspector = (() => {
 
     const tiles = s.tiles.map((t, i) => h('div', { class: 'card tile' },
       h('div', { class: 'card-row' },
-        textInput(t.label, v => { t.label = v; }, { placeholder: 'Label (optional)' }),
+        textInput(t.label, v => { t.label = v; }, { placeholder: 'Label (optional)', vars: true }),
         ...listButtons(s.tiles, i, 'Remove this video')),
       filePicker('video', t.video, v => { t.video = v; }),
       h('div', { class: 'row' }, h('span', { class: 'row-label' }, 'Still picture'),
@@ -972,7 +1022,7 @@ window.Studio.inspector = (() => {
       textInput(p.name, v => { p.name = v; }, { class: 'title-input', placeholder: 'Panel name' }),
 
       text ? section('Words',
-        textArea(p.text, v => { p.text = v; }, { placeholder: 'What it says' }),
+        textArea(p.text, v => { p.text = v; }, { placeholder: 'What it says', vars: true }),
         row('Size', slider(p.textSize, 14, 200, 1, v => { p.textSize = v; })),
         row('Colour', colour(p.textColor, v => { p.textColor = v; })),
         checkbox('Bold', p.bold, v => { p.bold = v; }),
@@ -1020,6 +1070,31 @@ window.Studio.inspector = (() => {
         h('button', { disabled: i === 0, onclick: () => move(s.panels, i, -1) }, 'Send back'),
         h('button', { class: 'danger', onclick: () => window.Studio.stage.removeHotspot(p.id) }, 'Delete')),
     ];
+  }
+
+  // ── The frame, in each scene ─────────────────────────────────
+  /** Whether this scene shows the frame, its own words for it, and the name players see. */
+  function frameSection(s) {
+    const st = store();
+    const g = st.game;
+    const pieces = g.frame.pieces;
+    const items = g.items.length > 0;
+    const ownBag = !['hotspots', 'closeup', 'puzzle'].includes(s.type) && s.type !== 'logic';
+    if (s.type === 'logic' || (s.type === 'closeup' || s.type === 'puzzle')) return null;   // these show the frame of the scene they open over
+    const showsName = pieces.some(p => p.kind === 'text' && /\{\s*scene\s*\}/i.test(p.text));
+    const change = p => s.frame.changes[p.id] || { hide: false, text: '' };
+    return section('Frame',
+      pieces.length ? checkbox('Show the frame in this scene', !s.frame.off, v => { s.frame.off = !v; }, 'structure') : null,
+      pieces.length && !s.frame.off ? pieces.map(p => h('div', { class: 'card frame-piece' },
+        checkbox(p.kind === 'text' ? `“${p.name}”` : `Picture: “${p.name}”`, !change(p).hide, v => { st.frameChange(s, p.id).hide = !v; }, 'structure'),
+        p.kind === 'text' && !change(p).hide ? textInput(change(p).text, v => { st.frameChange(s, p.id).text = v; },
+          { placeholder: p.text + '  (the usual words)', vars: true, 'aria-label': `Words for “${p.name}” in this scene` }) : null)) : null,
+      showsName || s.title ? row('Name players see', textInput(s.title, v => { s.title = v; }, { placeholder: s.name })) : null,
+      items && ownBag ? checkbox('Show the inventory button', s.showInventory, v => { s.showInventory = v; }) : null,
+      hint(pieces.length
+        ? 'Leave words empty to use the usual ones. Changing the frame itself (for every scene) is in Look → Frame.'
+        : 'Titles, scores, objectives or the scene’s name that stay on screen during play. Make one in Look → Frame.'),
+      h('button', { class: 'link', onclick: () => window.Studio.look.show('frame') }, pieces.length ? 'Change the frame…' : 'Make a frame…'));
   }
 
   // ── Logic ────────────────────────────────────────────────────
@@ -1252,7 +1327,7 @@ window.Studio.inspector = (() => {
       section('Solving it',
         checkbox('The order matters', p.ordered, v => { p.ordered = v; }, 'structure'),
         p.ordered ? hint('The slots must be filled from the first in the list to the last. Pieces put in later are drawn on top, so for things that overlap, give each slot a picture of its piece in place (choose the slot to set it).') : null,
-        p.ordered ? textInput(p.wrongText, v => { p.wrongText = v; }, { placeholder: 'What to say when it’s full but in the wrong order (“Nothing happens.”)' }) : null,
+        p.ordered ? textInput(p.wrongText, v => { p.wrongText = v; }, { placeholder: 'What to say when it’s full but in the wrong order (“Nothing happens.”)', vars: true }) : null,
         checkbox('Once it’s solved, the pieces stay put', p.lock, v => { p.lock = v; })),
 
       section('When it’s solved',
@@ -1412,7 +1487,11 @@ window.Studio.inspector = (() => {
     const inv = g.inventory;
 
     const variables = g.variables.map(v => h('div', { class: 'cond' },
-      textInput(v.name, val => { v.name = val; }, { placeholder: 'name' }),
+      textInput(v.name, val => { v.name = val; }, {
+        placeholder: 'name',
+        'data-was': v.name,   // its name before this edit, so text showing it can follow
+        onchange: e => { st.renameInText(e.target.dataset.was, v.name); e.target.dataset.was = v.name; st.commit('edit'); },
+      }),
       select([['number', 'number'], ['text', 'text'], ['flag', 'yes / no']], v.type, val => {
         v.type = val;
         v.value = val === 'number' ? 0 : val === 'flag' ? false : '';
@@ -1425,7 +1504,7 @@ window.Studio.inspector = (() => {
         textInput(item.name, val => { item.name = val; }, { placeholder: 'Item name' }),
         iconButton('×', 'Delete this item', () => { st.deleteItem(item.id); st.commit('structure'); })),
       filePicker('image', item.image, val => { item.image = val; }, { optional: true, empty: 'No picture' }),
-      textInput(item.description, val => { item.description = val; }, { placeholder: 'What the player reads when they click it (optional)' }),
+      textInput(item.description, val => { item.description = val; }, { placeholder: 'What the player reads when they click it (optional)', vars: true }),
       row('Clicking it', closeupSelect(item))));
 
     return [
@@ -1454,8 +1533,8 @@ window.Studio.inspector = (() => {
       g.items.length ? section('Inventory button',
         filePicker('image', inv.icon, v => { inv.icon = v; }, { optional: true, empty: 'Plain “Items” button' }),
         inv.icon ? filePicker('image', inv.iconOpen, v => { inv.iconOpen = v; }, { optional: true, empty: 'Same picture when open' }) : null,
-        row('Corner', select([['bottom-left', 'bottom left'], ['bottom-right', 'bottom right'], ['top-left', 'top left'], ['top-right', 'top right']],
-          inv.corner, v => { inv.corner = v; })),
+        row('Where', select([['bottom-left', 'bottom left'], ['bottom-right', 'bottom right'], ['top-left', 'top left'], ['top-right', 'top right'],
+          ['frame', 'where I put it (Look → Frame)']], inv.corner, v => { inv.corner = v; if (v === 'frame') window.Studio.look.show('frame'); }, 'structure')),
         inv.icon ? row('Size', slider(inv.size, 60, 400, 5, v => { inv.size = v; })) : null) : null,
 
       section('Subtitles',
@@ -1488,5 +1567,5 @@ window.Studio.inspector = (() => {
   }
 
   // The form pieces, for the Look workspace (look.js)
-  return { init, render, ui: { h, section, row, slider, colour, select, checkbox, hint, filePicker, soundRow } };
+  return { init, render, ui: { h, section, row, slider, colour, select, checkbox, hint, filePicker, soundRow, textInput, textArea, numberInput, conditionEditor } };
 })();

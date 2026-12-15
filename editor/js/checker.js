@@ -140,8 +140,28 @@ window.Studio.checker = (() => {
         if (a.type === 'set' && a.variable) changed.add(a.variable);
       }));
     });
+    // The frame
+    game.frame.pieces.forEach(p => {
+      if (p.kind !== 'text' && !p.file) say('warning', `“${p.name}” in the frame has no picture chosen yet.`, project);
+    });
+
+    // Variables shown in text: they count as used, and a name that isn't a variable shows as it's written
+    const shown = new Set();
+    const known = new Map(game.variables.map(v => [st.varKey(v.name), v.id]));
+    const unknown = new Set();
+    st.eachText(game, (text, s) => st.varsIn(text).forEach(name => {
+      const id = known.get(st.varKey(name));
+      if (id) { shown.add(id); return; }
+      if (st.varKey(name) === 'scene') return;   // the scene's name, shown by the frame
+      const key = (s ? s.id : '') + '|' + st.varKey(name);
+      if (unknown.has(key)) return;
+      unknown.add(key);
+      say('warning', `“{${name}}” isn’t the name of a variable, so players will see it just as it’s written.`, s ? atScene(s) : project);
+    }));
     game.variables.forEach(v => {
       const name = `The variable “${v.name}”`;
+      if (shown.has(v.id) && !changed.has(v.id)) { if (!checked.has(v.id)) say('info', `${name} is shown, but nothing ever changes it.`, project); return; }
+      if (shown.has(v.id)) return;
       if (!checked.has(v.id) && !changed.has(v.id)) say('info', `${name} isn’t used anywhere.`, project);
       else if (!checked.has(v.id)) say('info', `${name} changes, but nothing ever checks it.`, project);
       else if (!changed.has(v.id)) say('warning', `${name} is checked, but nothing ever changes it, so it always has its starting value.`, project);

@@ -427,3 +427,31 @@ details.cast[open] { display: flex; flex-direction: column; gap: 8px; }
 .hs.panel.area:not(.selected):not(:hover) .hs-name { display: none; }
 .hs.grip { pointer-events: none; }
 .hs.grip .hs-handle { pointer-events: auto; }
+
+/* Text that can show variables: a box with a small {x} button */
+.with-vars { position: relative; display: block; width: 100%; min-width: 0; }
+.with-vars > input, .with-vars > textarea { width: 100%; padding-right: 40px; }
+.with-vars .var-button { position: absolute; right: 4px; top: 50%; translate: 0 -50%; padding: 2px 6px; font: 600 11px ui-monospace, Menlo, monospace; opacity: 0.55; background: transparent; border: 0; min-height: 0; }
+.with-vars.tall .var-button { top: 6px; translate: none; }
+.with-vars .var-button:hover, .with-vars .var-button:focus-visible, .with-vars:focus-within .var-button { opacity: 1; }
+.var-menu { position: fixed; z-index: 1000; min-width: 200px; max-width: 300px; max-height: 50vh; overflow: auto; padding: 6px; background: #26262a; border: 1px solid #3a3a40; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.45); display: flex; flex-direction: column; gap: 2px; }
+.var-menu-head { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.6; padding: 4px 8px; }
+.var-menu > button { text-align: left; background: transparent; border: 0; padding: 6px 8px; border-radius: 5px; font-family: ui-monospace, Menlo, monospace; }
+.var-menu > button:hover, .var-menu > button:focus-visible { background: rgba(255,255,255,0.08); }
+.var-menu .hint { margin: 6px 8px 2px; }
+.var-menu > button.builtin { opacity: 0.75; border-top: 1px solid #3a3a40; border-radius: 0; margin-top: 2px; }
+.card.frame-piece { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; }
+
+/* Look → Frame: boxes to drag, laid over the preview */
+.look-arrange { position: absolute; width: 1920px; height: 1080px; transform-origin: 0 0; cursor: default; }
+.look-arrange .frame-box { position: absolute; box-sizing: border-box; outline: calc(1px * var(--inv, 1)) dashed rgba(255,255,255,0.45); cursor: move; }
+.look-arrange .frame-box:hover { outline-color: rgba(255,255,255,0.8); }
+.look-arrange .frame-box.selected { outline: calc(2px * var(--inv, 1)) solid var(--accent, #f2b441); }
+.look-arrange .frame-box .hs-name { position: absolute; left: 0; top: 0; translate: 0 -100%; font: calc(12px * var(--inv, 1)) system-ui, sans-serif; color: #000; background: rgba(255,255,255,0.75); padding: 0 calc(5px * var(--inv, 1)); white-space: nowrap; pointer-events: none; opacity: 0; }
+.look-arrange .frame-box:hover .hs-name, .look-arrange .frame-box.selected .hs-name { opacity: 1; }
+.look-arrange .frame-box.selected .hs-name { background: var(--accent, #f2b441); }
+.piece-list { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+.piece-list button { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.piece-list button.on { border-color: var(--accent, #f2b441); }
+.button-row { display: flex; gap: 6px; }
+.button-row > button { flex: 1; }
