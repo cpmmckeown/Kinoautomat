@@ -18,6 +18,10 @@
  *   puzzle    a board with slots that items from the inventory go into, laid over the scene
  *             underneath like a close-up; when every slot is filled (in order, if that matters)
  *             its "when solved" actions run
+ *   panels    videos, pictures and words in boxes that appear, move and change size, one "moment" after another
+ *
+ * Conversations aren't a scene type: lines said by characters (portrait, name, typed-out text) play over
+ * a video or point-and-click scene, or from a "Have a conversation" action. See "Conversations" below.
  */
 (function () {
   'use strict';
@@ -103,6 +107,11 @@
       this.duckTimer = null;
       this.musicSpec = null;       // { file, loop, volume } of the track playing, so a save can restart it
       this.paused  = false;
+      this.talk    = null;         // the conversation on screen: { lines, at, done, … }
+      this.held    = null;         // a scene's own conversation, not finished yet, and what's waiting for it: { started, then, final }
+      this.voice   = null;         // the recorded line being played
+      this.panels  = null;         // a panels scene being played: { at, els, waited, busy, … }
+      this.holdAt  = null;         // the editor is showing this moment of a panels scene, without playing on
 
       root.classList.add('fmv-root');
       root.innerHTML = '';
@@ -156,11 +165,46 @@
       this.closePic.addEventListener('click', () => this._clickCloseup());
       this.closePic.addEventListener('mousemove', e => this._inspect(e));
       this.closePic.addEventListener('mouseleave', () => { this.lensEl.classList.remove('on'); this._light(null); });
+      // Conversations: covers the screen so a click anywhere moves on
+      this.talkEl    = el('div', 'fmv-talk');
+      this.talkBox   = el('div', 'fmv-talk-box');
+      this.talkPic   = el('img', 'fmv-talk-pic');
+      this.talkPic.alt = '';
+      this.talkPic.draggable = false;
+      this.talkPic.addEventListener('error', () => { this.badPic = this.talkPic.getAttribute('src'); this.talkBox.classList.remove('pictured'); });
+      this.talkPanel = el('div', 'fmv-talk-panel');
+      this.talkName  = el('div', 'fmv-talk-name');
+      this.talkText  = el('div', 'fmv-talk-text');
+      this.talkText.setAttribute('aria-hidden', 'true');   // screen readers get the whole line at once instead
+      this.talkShown = el('span');
+      this.talkRest  = el('span', 'fmv-talk-rest');        // not typed yet: takes up its space, so nothing jumps
+      this.talkText.append(this.talkShown, this.talkRest);
+      this.talkSaid  = el('div', 'fmv-talk-said');
+      this.talkSaid.setAttribute('aria-live', 'polite');
+      this.talkPanel.append(this.talkName, this.talkText, el('span', 'fmv-talk-more'));
+      this.talkBox.append(this.talkPic, this.talkPanel);
+      this.talkEl.append(this.talkBox, this.talkSaid);
+      this.talkEl.addEventListener('click', () => this._advance());
+      // Panels: a click anywhere can bring on the next moment
+      this.hotspotsEl.addEventListener('click', () => { if (this.panels && !this.paused) this._nextMoment(true); });
+      this.onKey = e => {
+        if (!this.talk && this.hotspotsEl.classList.contains('next') && !this.paused && !e.repeat && !this.closeup
+          && (e.key === 'Enter' || e.key === ' ') && !(e.target.closest && e.target.closest('button'))) {
+          e.preventDefault();
+          this._nextMoment(true);
+          return;
+        }
+        if (!this.talk || this.paused || e.repeat || (e.key !== 'Enter' && e.key !== ' ')) return;
+        if (this.menuEl.classList.contains('on') || this.gateEl.classList.contains('on')) return;
+        e.preventDefault();
+        this._advance();
+      };
+      document.addEventListener('keydown', this.onKey);
       this.gateEl    = el('button', 'fmv-gate');
       this.gateEl.textContent = 'Click to play';
       this.gateEl.addEventListener('click', () => this._openGate());
       this.timerEl.appendChild(this.timerBar);
-      this.stage.append(this.mediaBox, this.hotspotsEl, this.timerEl, this.promptEl, this.subsEl, this.choicesEl, this.closeEl, this.invEl, this.bagEl, this.sayEl, this.noteEl);
+      this.stage.append(this.mediaBox, this.hotspotsEl, this.timerEl, this.promptEl, this.subsEl, this.choicesEl, this.closeEl, this.invEl, this.bagEl, this.talkEl, this.sayEl, this.noteEl);
       this.stage.appendChild(this.menuEl);
       root.append(this.stage, this.gateEl);
 
@@ -171,7 +215,10 @@
     }
 
     // ── Public API ─────────────────────────────────────────────
-    start(sceneId) {
+    /** (The editor can start a panels scene from one of its later moments.) */
+    start(sceneId, moment) {
+      this.holdAt = null;
+      this.firstMoment = moment || 0;
       this.vars = {};
       this.items = [];
       this.found = new Set();
@@ -193,6 +240,8 @@
 
       const token = ++this.token;
       this._clearTimers();
+      this._endTalk();
+      this.held = null;
       this._hideChoices();
       this._toggleInventory(false);
       this._closeCloseup(true);
@@ -230,6 +279,8 @@
     _blank() {
       this.token++;
       this._clearTimers();
+      this._endTalk();
+      this.held = null;
       this._hideChoices();
       this._toggleInventory(false);
       this._closeCloseup(true);
@@ -274,7 +325,7 @@
       if (this.paused) { this._resume(); return; }
       if (this.menuEl.classList.contains('on')) return;   // the start menu is up
       this.paused = true;
-      this.wasPlaying = [this.video, this.music].filter(m => m && !m.paused);
+      this.wasPlaying = [...new Set([this.video, this.music, this.voice, ...this._panelVideos()])].filter(m => m && !m.paused);
       this.wasPlaying.forEach(m => m.pause());
       const items = [
         ['Carry on', () => this._resume()],
@@ -302,7 +353,8 @@
         this.showcase(...this.showing);
         return;
       }
-      const key = s => s && JSON.stringify([s.type, s.media, s.showChoices, s.timer, s.whenEnds, s.choiceMode, (s.questions || []).length]);
+      const key = s => s && JSON.stringify([s.type, s.media, s.showChoices, s.timer, s.whenEnds, s.choiceMode, (s.questions || []).length,
+        s.dialogue && [s.dialogue.at, s.dialogue.seconds, s.dialogue.pause, !(s.dialogue.lines || []).length]]);
       const before = key(this._scene(this.current));
       this._setGame(game);
       const now = this._scene(this.current);
@@ -311,14 +363,29 @@
       if (key(now) !== before) { this.goTo(now.id); return; }
       this._renderHotspots(now);
       this._renderBag(this._active());
+      this._refreshTalk(now);
       if (this.closeup) this._renderCloseup();
       if (this.choicesShown && this.pendingTarget === null) this._renderChoices(now);
       if (this.quiz && now.type === 'deduction') this._ask(now);   // show edits to the wording straight away
       this._syncDucking();
     }
 
+    /** The editor's stage: show one moment of the panels scene on screen, and stay there. */
+    showMoment(i, sceneId) {
+      if (sceneId && sceneId !== this.current) this.start(sceneId);   // it had played on to another scene
+      this.holdAt = i;
+      if (!this.panels) return;   // not on screen yet: _startPanels will see holdAt
+      const scene = this._scene(this.current);
+      this._endTalk();
+      this._hideChoices();
+      this.panels.at = Math.max(0, Math.min(i, (scene.moments || []).length - 1));
+      this._drawPanels(scene);
+    }
+
     revealChoices() {
       const scene = this._scene(this.current);
+      this._endTalk();
+      this.held = null;
       if (scene) this._showChoices(scene, true);
     }
 
@@ -327,12 +394,17 @@
       const scene = this._scene(this.current);
       if (this.video) this.video.muted = this.muted || !!(scene && scene.media && scene.media.muted);
       if (this.music) this.music.muted = this.muted;
+      if (this.voice) this.voice.muted = this.muted;
+      this._panelVideos().forEach(v => { v.muted = this.muted || v.dataset.sound !== '1'; });
     }
 
     setBaseUrl(url) { this.opts.baseUrl = url; }
 
     destroy() {
       this.token++;
+      this._endTalk();
+      this._clearOverlay();
+      document.removeEventListener('keydown', this.onKey);
       this._clearTimers();
       this.layers.concat(this.pending || []).forEach(l => this._dispose(l));
       if (this.music) this.music.pause();
@@ -426,6 +498,14 @@
       set('--fmv-say-top', t.sayPlace === 'top' ? sayAt + 'px' : t.sayPlace === 'middle' ? '50%' : 'auto');
       set('--fmv-say-bottom', t.sayPlace === 'top' || t.sayPlace === 'middle' ? 'auto' : sayAt + 'px');
       set('--fmv-say-shift', t.sayPlace === 'middle' ? '-50%' : '0');
+      set('--fmv-talk-color', t.talkText || '#ffffff');
+      set('--fmv-talk-bg', rgba(t.talkColor || '#000000', num(t.talkOpacity, 0.8)));
+      set('--fmv-talk-size', num(t.talkSize, 38) + 'px');
+      set('--fmv-talk-radius', num(t.talkRadius, 12) + 'px');
+      set('--fmv-talk-border', num(t.talkBorderWidth, 0) + 'px solid ' + (t.talkBorderColor || '#ffffff'));
+      set('--fmv-talk-width', num(t.talkWidth, 1300) + 'px');
+      set('--fmv-talk-pic', num(t.talkPortrait, 240) + 'px');
+      set('--fmv-talk-edge', num(t.talkOffset, 70) + 'px');
       set('--fmv-dim', rgba(t.dimColor || '#000000', num(t.dimOpacity, 0.8)));
       set('--fmv-title-color', t.titleColor || '#ffffff');
       set('--fmv-title-size', num(t.titleSize, 72) + 'px');
@@ -464,12 +544,47 @@
       const hotspots  = scene.type === 'hotspots';
       const deduction = scene.type === 'deduction';
       const gallery   = scene.type === 'gallery';
-      const still = hotspots || deduction;   // no choices, and a background video loops
+      const panels    = scene.type === 'panels';
+      const still = hotspots || deduction || panels;   // no choices (or, for panels, not yet), and a background video loops
       const reveal = () => {
         if (!live()) return;
         if (deduction) this._startQuestions(scene);
-        else if (!still) this._showChoices(scene);
+        else if (panels) this._startPanels(scene);
+        else if (!still) hold(() => this._showChoices(scene));
       };
+      // A scene's own conversation. Choices, and moving on when the video ends, wait until it's over.
+      const said  = scene.dialogue || {};
+      const heard = 'talk:' + scene.id;
+      const talks = (scene.type === 'video' || hotspots) && (said.lines || []).length
+        && !(said.once && this.noticed && this.noticed.has(heard));
+      this.held = talks ? { started: false, then: null, final: false } : null;
+      const hold = (fn, final) => {
+        const h = this.held;
+        if (!h) { fn(); return; }
+        if (!h.final) { h.then = fn; h.final = !!final; }
+      };
+      const talk = () => {
+        const h = this.held;
+        if (!live() || !h || h.started) return;
+        if (this.talk) {   // they're already in another conversation (they clicked someone): wait for it
+          const done = this.talk.done;
+          this.talk.done = () => { done(); talk(); };
+          return;
+        }
+        h.started = true;
+        if (!this.noticed) this.noticed = new Set();
+        this.noticed.add(heard);
+        const v = said.pause && this.video && !this.video.ended ? this.video : null;
+        if (v) v.pause();
+        this._talk(said.lines, () => {
+          if (this.held !== h) return;
+          this.held = null;
+          if (v && v === this.video) this._play(v);
+          if (h.then) h.then();
+        });
+      };
+      const playsOnce = m.type === 'video' && m.file && !m.loop && !still;
+      const opening   = said.at !== 'time' && !(said.at === 'end' && playsOnce);   // nothing to wait for: start with the scene
       const fit = m.fit || (hotspots ? 'cover' : 'contain');
       this.video = null;
 
@@ -491,7 +606,11 @@
           this._bringIn(v, token);
           this._note(`Can’t play “${m.file}”`);
           reveal();
+          talk();
         }, { once: true });
+        if (talks && said.at === 'time') {
+          v.addEventListener('timeupdate', () => { if (v.currentTime >= (said.seconds || 0)) talk(); });
+        }
         if (show.at === 'time') {
           v.addEventListener('timeupdate', () => {
             if (!this.choicesShown && v.currentTime >= (show.seconds || 0)) reveal();
@@ -501,10 +620,12 @@
           if (!live()) return;
           if (this.pendingTarget !== null) { this.goTo(this.pendingTarget); return; }
           const end = scene.whenEnds || {};
-          if (end.action === 'goto' && end.target) this.goTo(end.target);
+          if (end.action === 'goto' && end.target) hold(() => this.goTo(end.target), true);
           else reveal();
+          talk();   // "when the video ends", or a set time the video never reached
         });
         if (still || gallery || show.at === 'start' || (show.at === 'end' && m.loop)) this.whenArrived = reveal;
+        if (talks && opening) { const then = this.whenArrived; this.whenArrived = () => { if (then) then(); talk(); }; }
         this.mediaBox.appendChild(v);
         if (this.tr.type !== 'fade') this._play(v);   // a fade holds the clip until the screen is black
         return;
@@ -514,6 +635,13 @@
       this.whenArrived = show.at === 'time' && !still
         ? () => this._after((show.seconds || 0) * 1000, reveal)
         : reveal;
+      if (talks) {
+        const then = this.whenArrived;
+        this.whenArrived = () => {
+          then();
+          if (opening) talk(); else this._after(said.at === 'time' ? (said.seconds || 0) * 1000 : 0, talk);
+        };
+      }
 
       if (m.type === 'image' && m.file) {
         const img = el('img', 'fmv-media');
@@ -668,9 +796,15 @@
       return value == null ? '' : String(value);
     }
 
-    /** Run a list of actions in order. Returns true if one of them moved to another scene. */
-    _run(actions) {
-      for (const a of actions || []) {
+    /**
+     * Run a list of actions in order. Returns true if one of them moved to another scene, or started a
+     * conversation: then the rest of the list (and `after`, what follows the list itself) runs once it's over.
+     */
+    _run(actions, after) {
+      const list = actions || [];
+      for (let i = 0; i < list.length; i++) {
+        const a = list[i];
+        const rest = () => list.slice(i + 1).concat(after || []);
         if (!this._test(a.condition)) continue;
         switch (a.type || 'set') {
           case 'set': {
@@ -700,6 +834,9 @@
           case 'message':
             this._say(a.text);
             break;
+          case 'then':
+            a.fn();
+            break;
           case 'sound':
             if (a.file) this._sound(a.file);
             break;
@@ -714,8 +851,27 @@
             }
             break;
           case 'if':
-            if (this._run(this._test(a.test) ? a.then : a.else)) return true;
+            if (this._run(this._test(a.test) ? a.then : a.else, rest())) return true;
             break;
+          case 'talk': {
+            if (!(a.lines || []).length) break;
+            const then = rest();
+            this._talk(a.lines, () => {
+              if (this._run(then)) return;
+              // Things may have appeared, disappeared or been picked up
+              if (this.panels) this._drawPanels(this._scene(this.current));
+              else if (this._visibleHotspots(this._scene(this.current)).map(h => h.id).join() !== this.shownHotspots) this._renderHotspots(this._scene(this.current));
+              this._renderBag(this._active());
+            });
+            return true;
+          }
+          case 'moment': {   // panels scenes: jump to another moment (just after this, so moments that point at each other can't lock up)
+            const to = this.panels ? (this._scene(this.current).moments || []).findIndex(x => x.id === a.moment) : -1;
+            if (to < 0) break;
+            this.panels.busy = true;
+            this._after(0, () => this._moment(to));
+            return true;
+          }
           case 'goto': {
             const target = this._scene(a.target);
             this.goTo(a.target);
@@ -832,6 +988,9 @@
 
     // ── The overlay layer (hotspots, or a video wall) ──────────
     _clearOverlay() {
+      if (this.panels) clearInterval(this.panels.timer);
+      this.panels = null;
+      this.hotspotsEl.classList.remove('next');
       this.hotspotsEl.querySelectorAll('video').forEach(v => this._dispose(v));
       this.hotspotsEl.innerHTML = '';
     }
@@ -913,6 +1072,210 @@
       this.hotspotsEl.appendChild(wall);
     }
 
+    // ── Panels ─────────────────────────────────────────────────
+    // scene.panels are the boxes (what's in each, and how it looks); scene.moments say where they are, one
+    // after another. Each moment has its places ({ panel id: { on, x, y, w, h } }), how long everything takes to
+    // get there, what brings it on (`when`) and the actions to run as it arrives. A moment never cuts off a
+    // conversation: the next one waits until it's over. Choices come after the last moment.
+
+    _startPanels(scene) {
+      if (!this.panels) {
+        const p = this.panels = { at: -1, els: new Map(), waited: 0, busy: false, timer: null };
+        let last = performance.now();
+        p.timer = setInterval(() => {
+          const now = performance.now();
+          const passed = (now - last) / 1000;
+          last = now;
+          if (p !== this.panels || p.busy || this.paused || this.talk || this.closeup || this.holdAt !== null) return;
+          p.waited += passed;
+          this._nextMoment();
+        }, 50);
+      }
+      if (this.holdAt !== null) { this.showMoment(this.holdAt); return; }
+      const first = this.firstMoment;
+      this.firstMoment = 0;
+      this._moment(first);
+    }
+
+    /** Move everything to where it is in this moment, then run its actions. */
+    _moment(i) {
+      const scene = this._scene(this.current);
+      const moments = (scene && scene.moments) || [];
+      const p = this.panels;
+      if (!p || !moments.length) return;
+      p.at = Math.max(0, Math.min(i, moments.length - 1));
+      p.waited = 0;
+      p.busy = true;
+      this._hideChoices();
+      this._drawPanels(scene);
+      // 'then' isn't an action a Maker can add: it's how we hear that the list (and any conversation in it) is over
+      this._run((moments[p.at].actions || []).concat({ type: 'then', fn: () => {
+        if (p !== this.panels) return;
+        p.busy = false;
+        p.waited = 0;
+        this._drawPanels(scene);   // an action may have changed which panels show
+        if (p.at >= moments.length - 1) this._showChoices(scene);
+      } }));
+    }
+
+    /** Is it time for the next moment? (clicked: the player just clicked) */
+    _nextMoment(clicked) {
+      const p = this.panels;
+      const scene = this._scene(this.current);
+      const next = p && ((scene && scene.moments) || [])[p.at + 1];
+      if (!next || p.busy || this.talk || this.holdAt !== null) return;
+      const when = next.when || {};
+      const el = when.type === 'ended' && p.els.get(when.panel);
+      const video = el && el.querySelector('video');
+      const go = when.type === 'click' ? clicked
+        : when.type === 'ended' ? !!video && (video.ended || !!video.error)
+        : when.type === 'talk'  ? true    // not talking any more, or we wouldn't have got here
+        : when.type === 'test'  ? !!when.test && this._test(when.test)
+        : p.waited >= (when.seconds || 0);
+      if (go) this._moment(p.at + 1);
+    }
+
+    _panelVideos() {
+      return this.panels ? [...this.hotspotsEl.querySelectorAll('.fmv-panel video')] : [];
+    }
+
+    /** Draw the panels as they are in the current moment. Ones already there are kept, so they glide and their videos play on. */
+    _drawPanels(scene) {
+      const p = this.panels;
+      const moment = p && (scene.moments || [])[Math.max(0, p.at)];
+      if (!moment) return;
+      const ms = this._stillness() ? 0 : Math.max(0, typeof moment.move === 'number' ? moment.move : 0.8) * 1000;
+      const fresh = [];   // videos to start, all together
+      const list = scene.panels || [];
+      p.els.forEach((box, id) => { if (!list.some(x => x.id === id)) { this._dropPanel(box); p.els.delete(id); } });
+      list.forEach((panel, i) => {
+        const at = (moment.places || {})[panel.id];
+        const on = !!at && at.on !== false && this._test(panel.condition);
+        let box = p.els.get(panel.id);
+        const made = JSON.stringify([panel.kind, panel.file, !!(panel.actions || []).length, panel.loop]);
+        if (box && box.dataset.made !== made) { this._dropPanel(box); p.els.delete(panel.id); box = null; }
+        if (!box && !on) return;
+        if (!box) {
+          box = this._makePanel(panel);
+          box.dataset.made = made;
+          p.els.set(panel.id, box);
+          this.hotspotsEl.appendChild(box);
+        }
+        this._stylePanel(box, panel, i);
+        const video = box.querySelector('video');
+        const was = !box.classList.contains('off');
+        const enter = panel.enter || 'fade';
+        box.style.setProperty('--p-ms', (enter === 'cut' && was !== on ? 0 : ms) + 'ms');
+        if (on) {
+          const put = () => Object.assign(box.style, { left: at.x + 'px', top: at.y + 'px', width: at.w + 'px', height: at.h + 'px' });
+          if (!was) {   // arriving: put it in its place unseen, then let it in
+            box.style.transition = 'none';
+            put();
+            void box.offsetWidth;
+            box.style.transition = '';
+            box.classList.remove('off');
+            if (video) fresh.push(video);
+          } else put();
+        } else if (was) {
+          box.classList.add('off');
+          if (video) setTimeout(() => { if (box.classList.contains('off')) video.pause(); }, ms);
+        }
+      });
+      // Whichever panel can be heard is the one the music dips for
+      const heard = this._panelVideos().find(v => v.dataset.sound === '1' && !v.closest('.off'));
+      if (heard) this.video = heard;
+      if (fresh.length) this._playTogether(fresh);
+      const next = (scene.moments || [])[p.at + 1];
+      this.hotspotsEl.classList.toggle('next', !!next && (next.when || {}).type === 'click' && this.holdAt === null);
+    }
+
+    _stillness() { return matchMedia('(prefers-reduced-motion: reduce)').matches; }
+
+    _makePanel(panel) {
+      const clicks = (panel.actions || []).length > 0;
+      const box = el(clicks ? 'button' : 'div', 'fmv-panel off' + (clicks ? ' clicks' : ''));
+      if (panel.kind === 'text') box.appendChild(el('div', 'fmv-panel-text'));
+      else if (panel.file) {
+        const video = /\.(mp4|webm|m4v|mov|ogv)$/i.test(panel.file);
+        const m = el(video ? 'video' : 'img', 'fmv-panel-media');
+        if (video) {
+          m.playsInline = true;
+          m.preload = 'auto';
+          m.loop = panel.loop !== false;
+          m.disablePictureInPicture = true;
+          m.dataset.sound = panel.sound ? '1' : '0';
+          m.muted = this.muted || !panel.sound;
+          m.addEventListener('error', () => { if (m.getAttribute('src')) this._note(`Can’t play “${panel.file}”`); });
+        } else {
+          m.alt = panel.name || '';
+          m.draggable = false;
+        }
+        m.src = this._url(panel.file);
+        if (video && panel.sound) this._tap(m);
+        box.appendChild(m);
+      }
+      if (clicks) {
+        box.setAttribute('aria-label', panel.kind === 'text' ? panel.text || panel.name : panel.name || 'Panel');
+        box.addEventListener('click', e => {
+          e.stopPropagation();   // this click is for the panel, not for moving on
+          if (this.holdAt !== null) return;
+          const scene = this._scene(this.current);
+          const now = (scene.panels || []).find(x => x.id === panel.id) || panel;
+          if (this._run(now.actions)) return;
+          this._drawPanels(scene);
+          this._nextMoment();
+        });
+      }
+      return box;
+    }
+
+    _stylePanel(box, panel, i) {
+      const num = (v, d) => (typeof v === 'number' && !isNaN(v) ? v : d);
+      box.dataset.enter = panel.enter || 'fade';
+      Object.assign(box.style, {
+        zIndex: i + 1,
+        background: rgba(panel.color || '#000000', num(panel.opacity, 1)),
+        border: num(panel.borderWidth, 0) + 'px solid ' + (panel.borderColor || '#ffffff'),
+        borderRadius: num(panel.radius, 0) + 'px',
+      });
+      const words = box.querySelector('.fmv-panel-text');
+      if (words) {
+        if (words.textContent !== (panel.text || '')) words.textContent = panel.text || '';
+        Object.assign(words.style, { color: panel.textColor || '#ffffff', fontSize: num(panel.textSize, 40) + 'px',
+          textAlign: panel.align || 'left', fontWeight: panel.bold ? '700' : 'normal' });
+        words.style.justifyContent = { top: 'flex-start', bottom: 'flex-end' }[panel.valign] || 'center';
+      }
+      const m = box.querySelector('.fmv-panel-media');
+      if (m) {
+        m.style.objectFit = panel.fit || 'cover';
+        m.className = 'fmv-panel-media' + (panel.drift && panel.drift !== 'none' ? ' drift ' + panel.drift : '');
+        m.style.setProperty('--p-drift', Math.max(1, num(panel.driftSeconds, 20)) + 's');
+        if (m.tagName === 'VIDEO') { m.dataset.sound = panel.sound ? '1' : '0'; m.muted = this.muted || !panel.sound; }
+      }
+    }
+
+    _dropPanel(box) {
+      box.querySelectorAll('video').forEach(v => this._dispose(v));
+      box.remove();
+    }
+
+    /** Start several videos at the same time, once they're all ready (or have had long enough). */
+    _playTogether(videos) {
+      const p = this.panels;
+      const ready = v => new Promise(done => {
+        if (v.readyState >= 3 || v.error) { done(); return; }
+        ['canplay', 'error'].forEach(e => v.addEventListener(e, done, { once: true }));
+        setTimeout(done, 4000);
+      });
+      Promise.all(videos.map(ready)).then(() => {
+        if (p !== this.panels) return;
+        videos.filter(v => v.isConnected && !v.closest('.off')).forEach(v => {
+          if (this.paused) { (this.wasPlaying = this.wasPlaying || []).push(v); return; }   // they'll start when the game carries on
+          v.play().catch(err => { if (err.name === 'NotAllowedError') this._showGate(); });
+        });
+      });
+    }
+
     // ── Hotspots ───────────────────────────────────────────────
     _visibleHotspots(scene) {
       if (!scene || scene.type !== 'hotspots') return [];
@@ -942,7 +1305,9 @@
     }
 
     _renderHotspots(scene) {
+      if (scene && scene.type === 'panels') { this._drawPanels(scene); return; }
       this._clearOverlay();
+      this.shownHotspots = this._visibleHotspots(scene).map(h => h.id).join();
       if (scene && scene.type === 'gallery') { this._renderWall(scene); return; }
       this._visibleHotspots(scene).forEach(h => {
         // Scenery is just part of the background (a spinning fan): drawn, but not clickable
@@ -1378,6 +1743,141 @@
       this._run(clue.actions);
     }
 
+    // ── Conversations ──────────────────────────────────────────
+    // Lines said one at a time: { id, character, text, image, place, sound, condition }. The character gives
+    // the name, portrait, colour and usual place; a line can have its own picture or place instead. A click
+    // (or Space, or Enter) finishes the line being typed, then moves on to the next.
+
+    /** Say these lines, then call done(). */
+    _talk(lines, done) {
+      this._endTalk();
+      this.talk = { lines, done, at: -1, typed: 0, letters: [], timer: null };
+      this.sayEl.classList.remove('on');
+      this._toggleInventory(false);
+      if (document.activeElement && this.stage.contains(document.activeElement)) document.activeElement.blur();
+      this._behindTalk().forEach(e => { e.inert = true; });
+      this._nextLine();
+    }
+
+    /** What the player can't click while people are talking. */
+    _behindTalk() { return [this.hotspotsEl, this.choicesEl, this.closeEl, this.invEl, this.bagEl]; }
+
+    _nextLine() {
+      const t = this.talk;
+      do { t.at++; } while (t.at < t.lines.length && !(String(t.lines[t.at].text || '').trim() && this._test(t.lines[t.at].condition)));
+      if (t.at >= t.lines.length) {
+        this._endTalk();
+        t.done();
+        return;
+      }
+      const line = t.lines[t.at];
+      this._drawLine(line);
+      this._stopVoice();
+      if (line.sound) this.voice = this._sound(line.sound);
+      this._type();
+    }
+
+    /** Everything about a line except the typing. */
+    _drawLine(line) {
+      const theme = this.game.theme || {};
+      const who   = (this.game.characters || []).find(c => c.id === line.character) || null;
+      const image = line.image || (who && who.image) || '';
+      const name  = who && theme.talkName !== false ? who.name : '';
+      const place = line.place || (who && who.place) || theme.talkPlace || 'bottom';
+      const look  = `fmv-talk-box at-${place}${who && who.side === 'right' ? ' flip' : ''}`;
+      const key   = look + (who ? who.id : '');
+      this.talkBox.className = look + (image && this._url(image) !== this.badPic ? ' pictured' : '') + (name ? ' named' : '');
+      if (image && this.talkPic.getAttribute('src') !== this._url(image)) this.talkPic.src = this._url(image);
+      this.talkName.textContent = name;
+      this.talkName.style.color = (who && who.color) || '';
+      this.talkSaid.textContent = (who ? who.name + ': ' : '') + line.text;
+      this.talk.letters = Array.from(line.text);
+      this.talkEl.classList.add('on');
+      if (key !== this.talk.key) {   // someone else is speaking, or they've moved: bring the box in afresh
+        this.talkBox.style.animation = 'none';
+        void this.talkBox.offsetWidth;
+        this.talkBox.style.animation = '';
+      }
+      this.talk.key = key;
+    }
+
+    /** Type the current line out, a letter at a time (or all at once, if that's the look). */
+    _type() {
+      const t = this.talk;
+      const speed = (this.game.theme || {}).talkSpeed;
+      const rate  = typeof speed === 'number' ? speed : 45;   // letters a second; 0 = all at once
+      clearInterval(t.timer);
+      t.typed = 0;
+      if (rate <= 0 || matchMedia('(prefers-reduced-motion: reduce)').matches) { this._typeAll(); return; }
+      this._showTyped();
+      let last = performance.now();
+      t.timer = setInterval(() => {
+        const now = performance.now();
+        if (!this.paused) t.typed += (now - last) / 1000 * rate;
+        last = now;
+        if (t.typed >= t.letters.length) this._typeAll(); else this._showTyped();
+      }, 25);
+    }
+
+    _typeAll() {
+      clearInterval(this.talk.timer);
+      this.talk.typed = this.talk.letters.length;
+      this._showTyped();
+    }
+
+    _showTyped() {
+      const t = this.talk;
+      const n = Math.floor(t.typed);
+      this.talkShown.textContent = t.letters.slice(0, n).join('');
+      this.talkRest.textContent  = t.letters.slice(n).join('');
+      this.talkBox.classList.toggle('typed', n >= t.letters.length);
+    }
+
+    _advance() {
+      const t = this.talk;
+      if (!t || this.paused || this.showing) return;
+      if (t.typed < t.letters.length) this._typeAll();
+      else this._nextLine();
+    }
+
+    _stopVoice() {
+      if (this.voice) this.voice.pause();
+      this.voice = null;
+    }
+
+    /** Take the conversation off the screen, without doing what comes after it. */
+    _endTalk() {
+      if (!this.talk) return;
+      clearInterval(this.talk.timer);
+      this.talk = null;
+      this._stopVoice();
+      this.talkEl.classList.remove('on');
+      this.talkSaid.textContent = '';
+      this._behindTalk().forEach(e => { e.inert = false; });
+    }
+
+    /** The game was edited while people were talking (in the editor's preview): carry on with the new wording. */
+    _refreshTalk(scene) {
+      const t = this.talk;
+      if (!t) return;
+      const now = t.lines[t.at];
+      let found = null;
+      const look = x => {   // the list holding this line, wherever it is in the scene
+        if (found || !x || typeof x !== 'object') return;
+        if (Array.isArray(x) && x.some(l => l && l.id === now.id && 'character' in l)) { found = x; return; }
+        Object.values(x).forEach(look);
+      };
+      look(scene);
+      (this.game.scenes || []).filter(s => s.id === this.closeup).forEach(look);
+      if (!found) { this._endTalk(); t.done(); return; }   // the line was deleted
+      t.lines = found;
+      t.at = found.findIndex(l => l.id === now.id);
+      const line = found[t.at];
+      const was  = t.letters.join('');
+      this._drawLine(line);
+      if (line.text !== was) this._typeAll();
+    }
+
     // ── Messages and sounds ────────────────────────────────────
     _say(text) {
       if (!text) return;
@@ -1512,14 +2012,14 @@
     _duckTick(samples) {
       const amount = this._ducking();
       const v = this.video;
-      let loud = 0;   // 0 = the clip is quiet, 1 = someone's talking
+      let loud = this.voice && !this.voice.paused && !this.voice.ended ? 1 : 0;   // 0 = the clip is quiet, 1 = someone's talking
       if (v && !v.paused && !v.ended && !v.muted && v.readyState > 2) {
         if (v.fmvAnalyser) {
           v.fmvAnalyser.getByteTimeDomainData(samples);
           let sum = 0;
           for (let i = 0; i < samples.length; i++) { const x = (samples[i] - 128) / 128; sum += x * x; }
           const rms = Math.sqrt(sum / samples.length);
-          loud = Math.min(1, Math.max(0, (rms - 0.008) / 0.04));
+          loud = Math.max(loud, Math.min(1, Math.max(0, (rms - 0.008) / 0.04)));
         } else {
           loud = 1;
         }
@@ -1713,8 +2213,8 @@
     /**
      * Show one part of the interface, filled with example content, over a still from the game, so a
      * Maker can see their look while they change it. Everything is drawn by the real styles.
-     *   part: 'choices' | 'question' | 'message' | 'items' | 'closeup' | 'menu' | 'subtitles'
-     *   sample: { background: { type, file }, items: [{ name, image }], title }
+     *   part: 'choices' | 'question' | 'message' | 'items' | 'closeup' | 'menu' | 'subtitles' | 'talk'
+     *   sample: { background: { type, file }, items: [{ name, image }], title, line: { character, text } }
      */
     showcase(part, sample) {
       const s = sample || {};
@@ -1755,6 +2255,16 @@
       } else if (part === 'message') {
         this.sayEl.textContent = 'The drawer is locked.';
         this.sayEl.classList.add('on', 'held');
+      } else if (part === 'talk') {
+        const text = (s.line && s.line.text) || 'I was here all evening. Ask anyone. Well, anyone who’s still talking to me.';
+        this.talk = { lines: [], at: 0, typed: 0, letters: [], timer: null, done() {} };
+        if (!(this.game.characters || []).length) this.game = Object.assign({}, this.game, { characters: [{ id: 'example', name: 'Example' }] });
+        this._drawLine({ character: (s.line && s.line.character) || this.game.characters[0].id, text });
+        this.talkBox.style.animation = 'none';
+        // Type it out when the speed changes; otherwise leave the words up while other things are adjusted
+        const speed = (this.game.theme || {}).talkSpeed;
+        if (speed !== this.shownSpeed) this._type(); else this._typeAll();
+        this.shownSpeed = speed;
       } else if (part === 'items') {
         const inv = this.game.inventory || {};
         this.bagEl.className = 'fmv-bag on ' + (inv.corner || 'bottom-left') + (inv.icon ? '' : ' plain');
@@ -1812,7 +2322,9 @@
       this.gateEl.classList.remove('on');
       this._wake();
       if (this.video) this.video.play().catch(() => {});
+      this._panelVideos().filter(v => !v.closest('.off') && !v.ended).forEach(v => v.play().catch(() => {}));
       if (this.music) this.music.play().catch(() => {});
+      if (this.voice && !this.voice.ended) this.voice.play().catch(() => {});
     }
   }
 

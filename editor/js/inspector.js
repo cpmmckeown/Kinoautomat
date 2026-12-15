@@ -25,6 +25,9 @@ window.Studio.inspector = (() => {
   let byKeyboard = false;      // was the form last used with the keyboard rather than the mouse?
   let cluePage = null;         // the close-up picture whose clues are open for editing
   let clueId = null;           // the clue selected on it
+  const scripts = new Set();     // conversations being written as a script rather than line by line
+  const opened = new Set();      // lines whose extra settings are showing
+  let castOpen = false;          // is the list of characters under a conversation unfolded?
   let formScene = null;        // the scene the form was last built for
 
   const OPS = [['is', 'is'], ['isnt', 'is not'], ['gt', 'is more than'], ['lt', 'is less than'],
@@ -35,8 +38,10 @@ window.Studio.inspector = (() => {
     goto:    'Go to a scene',
     give:    'Give the player an item',
     take:    'Take an item away',
+    talk:    'Have a conversation',
     message: 'Show a message',
     set:     'Change a variable',
+    moment:  'Jump to another moment',
     sound:   'Play a sound',
     next:    'Show the next picture',
     if:      'If… otherwise… (check something first)',
@@ -71,7 +76,7 @@ window.Studio.inspector = (() => {
     if (formScene !== st.selected) { cluePage = null; clueId = null; formScene = st.selected; }
     root.innerHTML = '';
     const form = (
-      hotspot ? (scene.type === 'puzzle' ? slotForm(scene, hotspot) : hotspotForm(scene, hotspot))
+      hotspot ? (scene.type === 'panels' ? panelForm(scene, hotspot) : scene.type === 'puzzle' ? slotForm(scene, hotspot) : hotspotForm(scene, hotspot))
       : !scene ? projectForm()
       : scene.type === 'hotspots' ? placeForm(scene)
       : scene.type === 'closeup' ? closeupForm(scene)
@@ -79,6 +84,7 @@ window.Studio.inspector = (() => {
       : scene.type === 'deduction' ? deductionForm(scene)
       : scene.type === 'logic' ? logicForm(scene)
       : scene.type === 'gallery' ? wallForm(scene)
+      : scene.type === 'panels' ? panelsForm(scene)
       : sceneForm(scene));
     root.append(...form.filter(part => part != null && part !== false));   // append() would print a null as the word "null"
     root.scrollTop = scroll;
@@ -119,6 +125,19 @@ window.Studio.inspector = (() => {
       oninput:  e => { set(e.target.value); store().touch('edit'); },
       onchange: () => store().commit('edit'),
     }, props));
+  }
+
+  /** A box for several lines of writing, as tall as what's in it. */
+  function textArea(value, set, props) {
+    const fit = e => { e.style.height = 'auto'; if (e.scrollHeight) e.style.height = e.scrollHeight + 2 + 'px'; };
+    const box = h('textarea', Object.assign({
+      rows: 1,
+      oninput:  e => { fit(e.target); set(e.target.value); store().touch('edit'); },
+      onchange: () => store().commit('edit'),
+    }, props));
+    box.value = value || '';
+    requestAnimationFrame(() => fit(box));
+    return box;
   }
 
   function numberInput(value, set, props) {
@@ -323,6 +342,8 @@ window.Studio.inspector = (() => {
       }
       case 'goto':
         return [row('Scene', sceneSelect(scene, a.target, v => { a.target = v; }))];
+      case 'moment':
+        return [row('Moment', select([['', '— choose a moment —']].concat(scene.moments.map((m, i) => [m.id, momentName(m, i)])), a.moment || '', v => { a.moment = v; }, 'structure'))];
       case 'give':
         return [
           row('Item', itemSelect(a.item, v => { a.item = v; }, defaults)),
@@ -332,6 +353,8 @@ window.Studio.inspector = (() => {
         return [row('Item', itemSelect(a.item, v => { a.item = v; }, defaults))];
       case 'message':
         return [textInput(a.text, v => { a.text = v; }, { placeholder: 'What the player is told' })];
+      case 'talk':
+        return conversation(a.id, a.lines);
       case 'sound':
         return [filePicker('audio', a.file, v => { a.file = v; })];
       case 'next':
@@ -347,6 +370,127 @@ window.Studio.inspector = (() => {
           valueInput(v, a.value, val => { a.value = val; }))];
       }
     }
+  }
+
+  // ── Conversations ────────────────────────────────────────────
+  /** Who says a line: a character, the narrator, or someone new. */
+  function characterSelect(line) {
+    const st = store();
+    const options = [['', 'Narrator (no name)']]
+      .concat(st.game.characters.map(c => [c.id, c.name || 'No name']))
+      .concat([['__new', '＋ New character…']]);
+    return select(options, line.character, v => {
+      if (v === '__new') { v = st.addCharacter().id; castOpen = true; }
+      line.character = v;
+    }, 'structure', { class: 'speaker' });
+  }
+
+  const placeOptions = usual => [['', usual]].concat(store().PLACES);
+
+  /** The cards for setting up characters: shown under conversations and in Project settings. */
+  function characterCards() {
+    const st = store();
+    return [
+      ...st.game.characters.map(c => h('div', { class: 'card item' },
+        h('div', { class: 'card-row' },
+          textInput(c.name, v => { c.name = v; }, { placeholder: 'Name' }),
+          h('span', { title: 'The colour of their name' }, colour(c.color || '#ffffff', v => { c.color = v; })),
+          iconButton('×', 'Delete this character (their lines stay, as the narrator’s)', () => { st.deleteCharacter(c.id); st.commit('structure'); })),
+        row('Portrait', filePicker('image', c.image, v => { c.image = v; }, { optional: true, empty: 'None' })),
+        row('It goes', select([['left', 'left of their words'], ['right', 'right of their words']], c.side, v => { c.side = v; })),
+        row('Box', select(placeOptions('in the usual place'), c.place, v => { c.place = v; })))),
+      h('button', { class: 'add', onclick: () => { st.addCharacter(); castOpen = true; st.commit('structure'); } }, '+ Add character'),
+    ];
+  }
+
+  /**
+   * A conversation: its lines as cards, or all of it as a script. `id` is anything that stays the same
+   * for this conversation, so it's remembered which way it's being written.
+   */
+  function conversation(id, lines) {
+    const st = store();
+    const asScript = scripts.has(id);
+    const way = h('div', { class: 'segmented' }, [[false, 'Line by line'], [true, 'As a script']].map(([on, label]) =>
+      h('button', { class: on === asScript ? 'on' : '', onclick: () => { if (on) scripts.add(id); else scripts.delete(id); render(); } }, label)));
+
+    let body;
+    if (asScript) {
+      body = [
+        textArea(st.toScript(lines), () => {}, {
+          class: 'script', rows: 8, placeholder: 'Anna: Did you hear that?\nBen: Hear what?\nThe lights go out.',
+          // Read when you leave the box rather than at every key, so half-typed names don't become characters
+          onchange: e => {
+            const made = st.fromScript(lines, e.target.value);
+            st.commit('edit');
+            if (made.length) window.Studio.app.toast(`New character${made.length === 1 ? '' : 's'}: ${made.join(', ')}. Add a portrait under “Characters”.`);
+          },
+        }),
+        hint('One line each: a name, a colon, then what they say. Without a name, it’s the narrator. You can paste a script in. Start a row with a space to carry on the line above.'),
+      ];
+    } else {
+      body = [
+        ...lines.map((l, i) => {
+          const more = opened.has(l.id);
+          const extras = [l.image, l.place, l.sound].filter(Boolean).length;
+          return h('div', { class: 'card line', 'data-line': l.id },
+            h('div', { class: 'card-row' }, characterSelect(l), ...listButtons(lines, i, 'Remove this line')),
+            textArea(l.text, v => { l.text = v; }, { placeholder: l.character ? 'What they say' : 'What the narrator says' }),
+            more ? h('div', { class: 'row' }, h('span', { class: 'row-label' }, 'Portrait'),
+              filePicker('image', l.image, v => { l.image = v; }, { optional: true, empty: 'Their usual one' })) : null,
+            more ? h('div', { class: 'row' }, h('span', { class: 'row-label' }, 'Voice'),
+              filePicker('audio', l.sound, v => { l.sound = v; }, { optional: true, empty: 'None' })) : null,
+            more ? row('Box', select(placeOptions('in their usual place'), l.place, v => { l.place = v; })) : null,
+            h('div', { class: 'line-foot' },
+              conditionEditor(l, 'Only say if', '+ Only say it if…'),
+              h('button', { class: 'link', onclick: () => { if (more) opened.delete(l.id); else opened.add(l.id); render(); } },
+                more ? 'Less' : 'Portrait, voice, place' + (extras ? ` (${extras})` : '') + '…')));
+        }),
+        h('button', { class: 'add', onclick: () => {
+          // Two people usually take turns, so guess whoever spoke the time before last
+          const n = lines.length;
+          const who = n > 1 ? lines[n - 2].character : n ? lines[0].character : (st.game.characters[0] || {}).id;
+          const line = st.emptyLine(who);
+          lines.push(line);
+          st.commit('structure');
+          const box = root.querySelector(`[data-line="${line.id}"] textarea`);
+          if (box) box.focus();
+        } }, '+ Add line'),
+      ];
+    }
+
+    const cast = h('details', { class: 'cast', open: castOpen },
+      h('summary', { onclick: e => { e.preventDefault(); castOpen = !castOpen; render(); } }, `Characters (${st.game.characters.length})`),
+      castOpen ? characterCards() : null);
+    return [way, ...body, cast];
+  }
+
+  function dialogueSection(s) {
+    const d = s.dialogue;
+    const st = store();
+    if (!d.lines.length && !scripts.has(s.id)) {
+      return section('Conversation',
+        h('div', { class: 'card-row' },
+          h('button', { class: 'add', onclick: () => {
+            d.lines.push(st.emptyLine((st.game.characters[0] || {}).id));
+            st.commit('structure');
+          } }, '+ Add a conversation'),
+          h('button', { class: 'add', onclick: () => { scripts.add(s.id); render(); } }, '+ Write or paste a script')),
+        hint(s.type === 'hotspots'
+          ? 'People talking when the player arrives. For someone they can click to talk to, give a hotspot the action “Have a conversation”.'
+          : 'People talking over the scene, with their names and portraits. The player clicks to move on.'));
+    }
+    const video = s.media.type === 'video';
+    const playsOnce = s.type === 'video' && video && !s.media.loop;
+    const timing = [['start', 'when the scene starts'], ['time', 'after a number of seconds']];
+    if (playsOnce) timing.push(['end', 'when the video ends']);
+    const at = timing.some(([v]) => v === d.at) ? d.at : 'start';
+    return section('Conversation',
+      row('It starts', select(timing, at, v => { d.at = v; }, 'structure')),
+      at === 'time' ? row('Seconds', numberInput(d.seconds, v => { d.seconds = Math.max(0, v); }, { min: 0, step: 0.5, class: 'small' })) : null,
+      video && at !== 'end' ? checkbox('Pause the video while they talk', d.pause, v => { d.pause = v; }) : null,
+      checkbox('Only the first time the player comes here', d.once, v => { d.once = v; }),
+      ...conversation(s.id, d.lines),
+      s.type === 'video' ? hint('Choices, and going on to another scene when the video ends, wait until the conversation is over.') : null);
   }
 
   // ── Sections shared by both scene types ──────────────────────
@@ -404,8 +548,8 @@ window.Studio.inspector = (() => {
   function usesSection(s) {
     const st = store();
     const types = s.type === 'closeup'
-      ? ['next', 'close', 'take', 'give', 'message', 'set', 'sound', 'goto', 'if']
-      : ['take', 'give', 'message', 'set', 'sound', 'goto', 'if'];
+      ? ['next', 'close', 'take', 'give', 'message', 'talk', 'set', 'sound', 'goto', 'if']
+      : ['take', 'give', 'message', 'talk', 'set', 'sound', 'goto', 'if'];
     const rules = s.uses.map((u, i) => h('div', { class: 'card rule' },
       h('div', { class: 'card-row' },
         itemSelect(u.item, v => { u.item = v; }),
@@ -428,6 +572,7 @@ window.Studio.inspector = (() => {
     return [
       ...head(s, 'Video scene'),
       mediaSection(s),
+      dialogueSection(s),
       choicesSection(s),
       timerSection(s),
       musicSection(s),
@@ -498,6 +643,7 @@ window.Studio.inspector = (() => {
     const timing = [['start', 'straight away'], ['time', 'after a number of seconds']];
     if (playsOnce) timing.push(['end', 'when the video ends']);
     const at = timing.some(([v]) => v === show.at) ? show.at : 'start';
+    const panels = s.type === 'panels';   // always after the last moment
 
     const list = s.choices.map((c, i) => h('div', { class: 'card' },
       h('div', { class: 'card-row' },
@@ -507,9 +653,9 @@ window.Studio.inspector = (() => {
       conditionEditor(c, 'Only show if', '+ Only show if…')));
 
     return section('Choices',
-      row('Show them', select(timing, at, v => { show.at = v; }, 'structure')),
-      at === 'time' ? row('Seconds', numberInput(show.seconds, v => { show.seconds = v; }, { min: 0, step: 0.5, class: 'small' })) : null,
-      playsOnce && at !== 'end'
+      panels ? hint('They appear at the last moment, once any conversation in it is over.') : row('Show them', select(timing, at, v => { show.at = v; }, 'structure')),
+      at === 'time' && !panels ? row('Seconds', numberInput(show.seconds, v => { show.seconds = v; }, { min: 0, step: 0.5, class: 'small' })) : null,
+      playsOnce && at !== 'end' && !panels
         ? row('When clicked', select([['now', 'go straight away'], ['end', 'let the video finish first']], s.choiceMode, v => { s.choiceMode = v; }))
         : null,
       ...list,
@@ -558,6 +704,7 @@ window.Studio.inspector = (() => {
           h('button', { class: 'add', onclick: () => stage.addArea(s) }, '+ Clickable area')),
         hint('A hotspot is something the player can click: a picture or short video laid over the background, or an invisible area. Moving things that are just scenery, like a fan, can be hotspots too: tick “Just scenery”. Later hotspots sit on top of earlier ones.')),
 
+      dialogueSection(s),
       inventorySection(s),
       usesSection(s),
       musicSection(s),
@@ -671,7 +818,7 @@ window.Studio.inspector = (() => {
       grid ? row('Takes up', count(t.cols || 1, v => { t.cols = v; }, w.columns), h('span', { class: 'hint' }, 'columns ×'),
         count(t.rows || 1, v => { t.rows = v; }, w.rows), h('span', { class: 'hint' }, 'rows')) : null,
       h('span', { class: 'branch-label' }, 'When clicked'),
-      ...actionList(s, t.actions, ['goto', 'if', 'set', 'give', 'message', 'sound'], { name: t.label }),
+      ...actionList(s, t.actions, ['goto', 'if', 'talk', 'set', 'give', 'message', 'sound'], { name: t.label }),
       conditionEditor(t, 'Only show if', '+ Only show it if…')));
 
     return [
@@ -717,6 +864,161 @@ window.Studio.inspector = (() => {
       startSection(s),
       arrivingSection(s),
       foot(s),
+    ];
+  }
+
+  // ── Panels ───────────────────────────────────────────────────
+  const momentName = (m, i) => `${i + 1}. ${m.name || (i ? 'Moment ' + (i + 1) : 'Start')}`;
+  const PANEL_ACTIONS = ['moment', 'goto', 'if', 'talk', 'set', 'give', 'take', 'message', 'sound'];
+
+  function panelsForm(s) {
+    const st = store();
+    const onStage = st.view === 'stage';
+
+    const panels = s.panels.map((p, i) => h('div', { class: 'card-row' },
+      h('button', { class: 'list-name', onclick: () => {
+        st.setView('stage');
+        const at = s.moments[st.moment].places[p.id];
+        if (!at || !at.on) st.setMoment(s.moments.findIndex(m => (m.places[p.id] || {}).on));   // go to where it can be seen
+        st.selectHotspot(p.id);
+      } }, (p.name || 'Panel') + (p.kind === 'text' || p.file ? '' : ' (empty)')),
+      iconButton('↑', 'Further back', () => move(s.panels, i, -1)),
+      iconButton('↓', 'Further forward', () => move(s.panels, i, 1)),
+      iconButton('×', 'Delete this panel', () => { st.deletePanel(s, p.id); st.commit('structure'); })));
+
+    return [
+      ...head(s, 'Panels'),
+      hint('Videos, pictures and words in boxes, which can appear, move and change size as the scene goes on.'),
+      onStage ? null : h('button', { class: 'primary wide', onclick: () => st.setView('stage') }, 'Arrange the panels'),
+
+      section('Moments',
+        hint(onStage ? 'Each moment says where the panels are. Pick one, then arrange it on the stage; the panels glide from one moment to the next.'
+          : 'Each moment says where the panels are, and what brings it on.'),
+        ...s.moments.map((m, i) => momentCard(s, m, i)),
+        h('button', { class: 'add', onclick: () => { st.addMoment(s, s.moments.length - 1); st.commit('structure'); st.setMoment(s.moments.length - 1); } }, '+ Add a moment')),
+
+      section('Panels',
+        ...panels,
+        h('div', { class: 'card-row' },
+          h('button', { class: 'add', onclick: () => { st.addPanel(s, 'media'); st.commit('structure'); } }, '+ Video or picture'),
+          h('button', { class: 'add', onclick: () => { st.addPanel(s, 'text').text = 'Your words'; st.commit('structure'); } }, '+ Words')),
+        hint('Lower ones in the list sit in front. Click one to change it.')),
+
+      backgroundSection(s),
+      choicesSection(s),
+      timerSection(s),
+      musicSection(s),
+      startSection(s),
+      arrivingSection(s),
+      foot(s),
+    ];
+  }
+
+  /** A moment: its name, and (for the one being arranged) what brings it on and what happens then. */
+  function momentCard(s, m, i) {
+    const st = store();
+    const open = i === st.moment;
+    const top = h('div', { class: 'card-row' },
+      open ? textInput(m.name, v => { m.name = v; }, { placeholder: momentName({}, i) })
+        : h('button', { class: 'list-name', onclick: () => st.setMoment(i) }, momentName(m, i)),
+      iconButton('↑', 'Earlier', () => { if (i) { move(s.moments, i, -1); st.setMoment(i - 1); } }),
+      iconButton('↓', 'Later', () => { if (i < s.moments.length - 1) { move(s.moments, i, 1); st.setMoment(i + 1); } }),
+      s.moments.length > 1 ? iconButton('×', 'Delete this moment', () => { st.deleteMoment(s, i); st.commit('structure'); }) : null);
+    if (!open) return h('div', { class: 'card moment' }, top);
+
+    const w = m.when;
+    const videos = s.panels.filter(p => st.isVideoFile(p.file));
+    const test = { get condition() { return w.test; }, set condition(v) { w.test = v; } };
+    return h('div', { class: 'card moment open' },
+      top,
+      i ? row('Comes', select([['time', 'after some seconds'], ['click', 'when the player clicks'], ['ended', 'when a video ends'],
+        ['talk', 'when the talking is over'], ['test', 'when something is true…']], w.type, v => {
+        w.type = v;
+        if (v === 'ended' && !w.panel && videos.length) w.panel = (videos.find(p => !p.loop) || videos[0]).id;
+        if (v === 'test' && !w.test) w.test = st.firstCondition();
+      }, 'structure')) : null,
+      i && w.type === 'time' ? row('Seconds', numberInput(w.seconds, v => { w.seconds = Math.max(0, v); }, { min: 0, step: 0.5, class: 'small' })) : null,
+      i && w.type === 'time' ? hint('Counted from the moment before, once any conversation in it is over.') : null,
+      i && w.type === 'ended' ? (videos.length
+        ? row('Video', select([['', '— choose —']].concat(videos.map(p => [p.id, p.name])), w.panel, v => { w.panel = v; }, 'structure'))
+        : hint('None of the panels has a video in it yet.')) : null,
+      i && w.type === 'test' ? (conditionEditor(test, 'When', '+ Choose what to check…') || hint('Make a variable or an item first, so there’s something to check.')) : null,
+      i && w.type === 'test' ? hint('For example, once the player has clicked a panel that changes a variable.') : null,
+      i ? row('Glide for (s)', numberInput(m.move, v => { m.move = Math.max(0, v); }, { min: 0, max: 20, step: 0.1, class: 'small' })) : null,
+      h('span', { class: 'branch-label' }, i ? 'Then' : 'When it starts'),
+      ...actionList(s, m.actions, ['talk', 'goto', 'sound', 'set', 'give', 'take', 'message', 'moment', 'if']));
+  }
+
+  function panelForm(s, box) {
+    const st = store();
+    const p = box.panel;
+    const i = s.panels.indexOf(p);
+    const text = p.kind === 'text';
+    const video = st.isVideoFile(p.file);
+    const seeThrough = slider(1 - p.opacity, 0, 1, 0.05, v => { p.opacity = Math.round((1 - v) * 100) / 100; });
+
+    const pos = {};
+    const field = (key, label, min) => {
+      pos[key] = numberInput(box[key], v => { box[key] = Math.max(min, Math.round(v)); }, { min: min === 10 ? 10 : null });
+      return h('label', { class: 'pos' }, h('span', null, label), pos[key]);
+    };
+    const position = h('div', { class: 'pos-grid' }, field('x', 'Left', -9999), field('y', 'Top', -9999), field('w', 'Width', 10), field('h', 'Height', 10));
+    positionInputs = pos;
+
+    return [
+      h('div', { class: 'inspector-head' },
+        h('span', { class: 'eyebrow' }, text ? 'Words' : 'Panel'),
+        h('button', { class: 'link', onclick: () => st.selectHotspot(null) }, '← ' + s.name)),
+      textInput(p.name, v => { p.name = v; }, { class: 'title-input', placeholder: 'Panel name' }),
+
+      text ? section('Words',
+        textArea(p.text, v => { p.text = v; }, { placeholder: 'What it says' }),
+        row('Size', slider(p.textSize, 14, 200, 1, v => { p.textSize = v; })),
+        row('Colour', colour(p.textColor, v => { p.textColor = v; })),
+        checkbox('Bold', p.bold, v => { p.bold = v; }),
+        row('Across', select([['left', 'left'], ['center', 'centre'], ['right', 'right']], p.align, v => { p.align = v; })),
+        row('Down', select([['top', 'top'], ['middle', 'middle'], ['bottom', 'bottom']], p.valign, v => { p.valign = v; })),
+        hint('The font is the game’s, set under Look.'))
+      : section('Video or picture',
+        filePicker('visual', p.file, v => { p.file = v; }, { empty: 'Nothing chosen' }),
+        video ? h('div', { class: 'checks' },
+          checkbox('Loop', p.loop, v => { p.loop = v; }, 'structure'),
+          checkbox('Play its sound', p.sound, v => { p.sound = v; })) : null,
+        checkbox('Fill the panel (crops the edges)', p.fit === 'cover', v => { p.fit = v ? 'cover' : 'contain'; }),
+        row('Slow movement', select([['none', 'none'], ['across', 'side to side'], ['down', 'up and down'], ['in', 'in and out']], p.drift, v => { p.drift = v; }, 'structure')),
+        p.drift !== 'none' ? row('Seconds each way', numberInput(p.driftSeconds, v => { p.driftSeconds = Math.max(1, v); }, { min: 1, step: 1, class: 'small' })) : null),
+
+      section(`In moment ${st.moment + 1}`,
+        checkbox('Show it in this moment', box.on, v => { st.showPanel(s, p, v); if (!v) st.selectHotspot(null); }, 'structure'),
+        box.on ? position : null,
+        s.moments.length > 1 && box.on ? h('button', { class: 'link', onclick: () => {
+          const at = s.moments[st.moment].places[p.id];
+          s.moments.forEach(m => { if (m.places[p.id]) Object.assign(m.places[p.id], { x: at.x, y: at.y, w: at.w, h: at.h }); });
+          st.commit('structure');
+        } }, 'Put it here in every moment') : null,
+        row('It arrives by', select([['fade', 'fading in'], ['grow', 'growing'], ['left', 'sliding in from the left'], ['right', 'sliding in from the right'],
+          ['up', 'sliding in from above'], ['down', 'sliding in from below'], ['cut', 'just appearing']], p.enter, v => { p.enter = v; })),
+        hint('It leaves the same way.')),
+
+      section('Box',
+        row('Colour', colour(p.color, v => { p.color = v; })),
+        row('See-through', seeThrough),
+        row('Border', colour(p.borderColor, v => { p.borderColor = v; })),
+        row('Thickness', slider(p.borderWidth, 0, 30, 1, v => { p.borderWidth = v; })),
+        row('Roundness', slider(p.radius, 0, 540, 1, v => { p.radius = v; }))),
+
+      section('When clicked',
+        ...actionList(s, p.actions, PANEL_ACTIONS, { name: p.name }),
+        p.actions.length ? null : hint('Give it something to do and it glows when the mouse is over it.')),
+
+      section('Showing it',
+        conditionEditor(p, 'Only show if', '+ Only show it if…'),
+        p.condition ? null : hint('In the moments it’s in. Add a condition to hide it unless something is true.')),
+
+      h('div', { class: 'inspector-foot' },
+        h('button', { disabled: i === s.panels.length - 1, onclick: () => move(s.panels, i, 1) }, 'Bring forward'),
+        h('button', { disabled: i === 0, onclick: () => move(s.panels, i, -1) }, 'Send back'),
+        h('button', { class: 'danger', onclick: () => window.Studio.stage.removeHotspot(p.id) }, 'Delete')),
     ];
   }
 
@@ -885,7 +1187,7 @@ window.Studio.inspector = (() => {
           s.pageClick, v => { s.pageClick = v; }, 'structure')),
         s.pageClick === 'actions' ? h('div', { class: 'branch' },
           h('span', { class: 'branch-label' }, 'When the picture is clicked'),
-          ...actionList(s, s.clickActions, ['give', 'close', 'message', 'take', 'set', 'sound', 'next', 'goto', 'if'],
+          ...actionList(s, s.clickActions, ['give', 'close', 'message', 'talk', 'take', 'set', 'sound', 'next', 'goto', 'if'],
             { name: s.name, image: (s.pages.find(p => p.image) || {}).image }),
           s.clickActions.length ? null : hint('For something the player can pick up: “Give the player an item”, then “Close the close-up”.')) : null,
         checkbox('Magnifying glass', mag.enabled, v => { mag.enabled = v; }, 'structure'),
@@ -954,7 +1256,7 @@ window.Studio.inspector = (() => {
         checkbox('Once it’s solved, the pieces stay put', p.lock, v => { p.lock = v; })),
 
       section('When it’s solved',
-        ...actionList(s, s.solvedActions, ['message', 'sound', 'set', 'give', 'take', 'goto', 'close', 'if']),
+        ...actionList(s, s.solvedActions, ['message', 'talk', 'sound', 'set', 'give', 'take', 'goto', 'close', 'if']),
         hint('Happens once, when every slot holds its item. For example: play a sound, show “The portal opens!”, then go to the next scene.')),
 
       section('When it’s closed',
@@ -1062,7 +1364,7 @@ window.Studio.inspector = (() => {
         hint('Measured on a 1920 × 1080 screen. Drag it on the stage, or nudge with the arrow keys.')),
 
       hs.scenery ? null : section('When clicked',
-        ...actionList(s, hs.actions, ['goto', 'if', 'give', 'take', 'message', 'set', 'sound'], { name: hs.name, image: video ? '' : hs.image }),
+        ...actionList(s, hs.actions, ['goto', 'if', 'talk', 'give', 'take', 'message', 'set', 'sound'], { name: hs.name, image: video ? '' : hs.image }),
         hint('These happen in order. To do different things depending on what the player has done, add “If… otherwise…”: for example, open a close-up if an item is still to be found, otherwise say “Empty”.')),
 
       hs.scenery ? null : section('Sounds',
@@ -1144,6 +1446,10 @@ window.Studio.inspector = (() => {
         ...items,
         h('button', { class: 'add', onclick: () => { st.addItem(); st.commit('structure'); } }, '+ Add item'),
         g.items.length ? null : hint('Items are things the player can pick up in point-and-click scenes and carry in their inventory.')),
+
+      section('Characters',
+        ...characterCards(),
+        g.characters.length ? null : hint('People who talk in conversations. Set up a name and portrait once, and every line they say uses them.')),
 
       g.items.length ? section('Inventory button',
         filePicker('image', inv.icon, v => { inv.icon = v; }, { optional: true, empty: 'Plain “Items” button' }),

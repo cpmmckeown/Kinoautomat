@@ -278,14 +278,19 @@ ipcMain.handle('media:choose', async (_e, dir, kind) => {
 function usedMedia(game) {
   const files = new Set();
   const add = f => { if (f) files.add(f); };
+  const addLines = list => (list || []).forEach(l => { add(l.image); add(l.sound); });   // a conversation
   const addActions = list => (list || []).forEach(a => {
     if (a.type === 'sound') add(a.file);
+    if (a.type === 'talk') addLines(a.lines);
     if (a.type === 'if') { addActions(a.then); addActions(a.else); }
   });
   (game.scenes || []).forEach(s => {
     if (s.media && s.media.type !== 'none') add(s.media.file);
     if (s.music && s.music.action === 'play') add(s.music.file);
     addActions(s.actions);
+    addLines((s.dialogue || {}).lines);
+    (s.panels || []).forEach(p => { if (p.kind !== 'text') add(p.file); addActions(p.actions); });
+    (s.moments || []).forEach(m => addActions(m.actions));
     (s.tiles || []).forEach(t => { add(t.video); add(t.poster); addActions(t.actions); });
     (s.hotspots || []).forEach(h => {
       add(h.image);
@@ -303,6 +308,7 @@ function usedMedia(game) {
     (s.pages || []).forEach(pg => (pg.clues || []).forEach(c => addActions(c.actions)));
   });
   (game.items || []).forEach(i => add(i.image));
+  (game.characters || []).forEach(c => add(c.image));
   add((game.inventory || {}).icon);
   add((game.inventory || {}).iconOpen);
   ['hotspotSound', 'hotspotClickSound', 'choiceSound', 'choiceClickSound'].forEach(k => add((game.theme || {})[k]));

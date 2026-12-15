@@ -29,7 +29,8 @@ window.Studio.checker = (() => {
       if (a.type === 'goto') add(a.target);
       if (a.type === 'give' && a.item) gives.add(a.item);
     }));
-    if (s.type === 'video' || s.type === 'gallery') s.choices.forEach(c => add(c.target));
+    if (['video', 'gallery', 'panels'].includes(s.type)) s.choices.forEach(c => add(c.target));
+    if (s.type === 'panels' && s.timer.enabled) add(s.timer.target);
     if (s.type === 'video') {
       if (s.timer.enabled) add(s.timer.target);
       if (s.media.type === 'video' && !s.media.loop && s.whenEnds.action === 'goto') add(s.whenEnds.target);
@@ -91,9 +92,9 @@ window.Studio.checker = (() => {
         say('info', 'An ending: there’s no way on from here.', atScene(s));
       }
       // Choices that might all be hidden, with nothing else to move the player on
-      if ((s.type === 'video' || s.type === 'gallery') && s.choices.length && s.choices.every(c => c.condition)) {
+      if (['video', 'gallery', 'panels'].includes(s.type) && s.choices.length && s.choices.every(c => c.condition)) {
         const otherWay = (s.timer.enabled && s.timer.target) || (s.whenEnds.action === 'goto' && s.whenEnds.target)
-          || s.tiles.some(t => t.actions.length);
+          || s.tiles.some(t => t.actions.length) || s.panels.some(p => p.actions.length);
         if (!otherWay) say('warning', 'Every choice here is “only shown if…”. If none of them show, the player is stuck.', atScene(s));
       }
     });
@@ -127,7 +128,10 @@ window.Studio.checker = (() => {
       s.choices.forEach(c => note(c.condition));
       s.hotspots.forEach(h => note(h.condition));
       s.tiles.forEach(t => note(t.condition));
+      s.panels.forEach(p => note(p.condition));
+      s.moments.forEach(m => { if (m.when.type === 'test') note(m.when.test); });
       s.questions.forEach(q => { if (q.variable) changed.add(q.variable); q.answers.forEach(a => note(a.condition)); });
+      st.conversations(s).forEach(lines => lines.forEach(l => note(l.condition)));
       if (s.end.scoreVar) changed.add(s.end.scoreVar);
       s.branches.forEach(b => b.conditions.forEach(note));
       st.sceneActionLists(s).forEach(list => list.forEach(a => {
@@ -150,6 +154,10 @@ window.Studio.checker = (() => {
       if (!given.has(item.id)) say('warning', `The item “${item.name}” is never given to the player, so they can’t ever have it.`, project);
     });
 
+    // Characters with nothing to say
+    const speaking = new Set([].concat(...game.scenes.map(s => [].concat(...st.conversations(s)))).map(l => l.character));
+    game.characters.forEach(c => { if (!speaking.has(c.id)) say('info', `The character “${c.name}” never says anything.`, project); });
+
     return found;
   }
 
@@ -171,11 +179,14 @@ window.Studio.checker = (() => {
         if (h.clickMode === 'own') use(h.clickSound, at);
       });
       if (s.type === 'closeup') s.pages.forEach(p => use(p.image, at));
+      s.panels.forEach(p => { if (p.kind !== 'text') use(p.file, at); });
       if (s.type === 'gallery') s.tiles.forEach(t => { use(t.video, at); use(t.poster, at); });
       st.sceneActionLists(s).forEach(list => list.forEach(a => { if (a.type === 'sound') use(a.file, at); }));
+      st.conversations(s).forEach(lines => lines.forEach(l => { use(l.image, at); use(l.sound, at); }));
     });
     const project = { project: true };
     game.items.forEach(i => use(i.image, project));
+    game.characters.forEach(c => use(c.image, project));
     use(game.inventory.icon, project);
     use(game.inventory.iconOpen, project);
     ['hotspotSound', 'hotspotClickSound', 'choiceSound', 'choiceClickSound'].forEach(k => use(game.theme[k], project));

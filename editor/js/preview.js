@@ -52,8 +52,9 @@ window.Studio.preview = (() => {
       else if (kind === 'select') {
         // 'select' also fires for hotspots and view switches; those shouldn't restart the scene
         if (store().selected && store().selected !== shown) play(store().selected);
+        hold();
       }
-      else scheduleUpdate();
+      else { scheduleUpdate(); hold(); }   // arranging again after watching it play
     });
   }
 
@@ -77,16 +78,33 @@ window.Studio.preview = (() => {
     updateTimer = setTimeout(sendGame, 120);
   }
 
+  /**
+   * While a panels scene is being arranged, the preview stays on the moment that's on the stage, so a change
+   * to it can be seen. Back on the map, or after pressing Restart or Play, it plays.
+   */
+  let held = null;
+  function hold() {
+    const st = store();
+    const s = st.scene(st.selected);
+    const now = s && s.type === 'panels' && st.view === 'stage' ? s.id + ':' + st.moment : null;
+    if (now === held) return;
+    const was = held;
+    held = now;
+    if (now) { clearTimeout(updateTimer); sendGame(); post({ type: 'moment', index: st.moment, sceneId: s.id }); }
+    else if (was && s && was.startsWith(s.id + ':')) play(s.id);
+  }
+
   function currentScene() {
     return store().selected || store().game.startScene;
   }
 
   /** Play from a given scene, with variables reset to their starting values. */
-  function play(sceneId) {
+  function play(sceneId, moment) {
     clearTimeout(updateTimer);
     sendGame();
     shown = sceneId;
-    post({ type: 'start', sceneId });
+    held = null;
+    post({ type: 'start', sceneId, moment });
   }
 
   /** Play the whole game from the start, filling the window. */
@@ -108,5 +126,5 @@ window.Studio.preview = (() => {
     muteBtn.classList.toggle('off', muted);
   }
 
-  return { init, playFull, exitFull };
+  return { init, play, playFull, exitFull };
 })();

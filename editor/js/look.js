@@ -19,6 +19,7 @@ window.Studio.look = (() => {
     ['choices',   'Choices'],
     ['question',  'Questions'],
     ['message',   'Messages'],
+    ['talk',      'Conversations'],
     ['items',     'Inventory'],
     ['closeup',   'Close-ups'],
     ['menu',      'Menu'],
@@ -76,7 +77,12 @@ window.Studio.look = (() => {
     const withPic = scenes.find(s => s.media && s.media.type === 'image' && s.media.file);
     const withVid = scenes.find(s => s.media && s.media.type === 'video' && s.media.file);
     const pick = withPic || withVid;
+    const speaker = g.characters.find(c => c.image) || g.characters[0];
+    const said = [].concat(...scenes.map(s => [].concat(...store().conversations(s))));
+    const line = said.filter(l => speaker && l.character === speaker.id && l.text.length > 20)   // a good long one shows more
+      .sort((a, b) => b.text.length - a.text.length)[0];
     return {
+      line: { character: speaker && speaker.id, text: line && line.text },
       background: pick ? { type: pick.media.type, file: pick.media.file } : null,
       items: g.items.filter(i => i.name).map(i => ({ name: i.name, image: i.image })),
     };
@@ -152,7 +158,7 @@ window.Studio.look = (() => {
   }
 
   function partSections(t) {
-    const { section, row, slider, colour, select, hint, soundRow } = ui();
+    const { section, row, slider, colour, select, checkbox, hint, soundRow } = ui();
     const g = store().game;
     if (part === 'choices') return [
       section('Choice buttons', ...buttonRows(t),
@@ -187,6 +193,26 @@ window.Studio.look = (() => {
         row('Where', select([['bottom', 'bottom of the screen'], ['middle', 'middle'], ['top', 'top of the screen']], t.sayPlace, v => { t.sayPlace = v; }, 'structure')),
         t.sayPlace === 'middle' ? null : row('Distance from edge', slider(t.sayOffset, 0, 500, 5, v => { t.sayOffset = v; })),
         hint('What the player is told, from a “Say” action or an item’s description. Each one fades away after a few seconds; here it stays so you can see it.')),
+    ];
+    if (part === 'talk') return [
+      section('The words',
+        row('Text colour', colour(t.talkText, v => { t.talkText = v; })),
+        row('Text size', slider(t.talkSize, 18, 80, 1, v => { t.talkSize = v; })),
+        row('How they appear', select([['typed', 'typed out'], ['once', 'all at once']], t.talkSpeed > 0 ? 'typed' : 'once', v => { t.talkSpeed = v === 'typed' ? 45 : 0; }, 'structure')),
+        t.talkSpeed > 0 ? row('Typing speed', slider(t.talkSpeed, 5, 120, 1, v => { t.talkSpeed = v; })) : null,
+        checkbox('Show who’s speaking', t.talkName, v => { t.talkName = v; })),
+      section('The box',
+        row('Box colour', colour(t.talkColor, v => { t.talkColor = v; })),
+        row('See-through', slider(1 - t.talkOpacity, 0, 1, 0.05, v => { t.talkOpacity = Math.round((1 - v) * 100) / 100; })),
+        row('Roundness', slider(t.talkRadius, 0, 60, 1, v => { t.talkRadius = v; })),
+        row('Border', colour(t.talkBorderColor, v => { t.talkBorderColor = v; })),
+        row('Border thickness', slider(t.talkBorderWidth, 0, 12, 1, v => { t.talkBorderWidth = v; })),
+        row('Width', slider(t.talkWidth, 500, 1800, 10, v => { t.talkWidth = v; })),
+        row('Portrait size', slider(t.talkPortrait, 100, 600, 10, v => { t.talkPortrait = v; }))),
+      section('Where it goes',
+        row('Usual place', select(store().PLACES, t.talkPlace, v => { t.talkPlace = v; })),
+        row('Distance from edge', slider(t.talkOffset, 0, 300, 5, v => { t.talkOffset = v; })),
+        hint('Each character can have their own place, and so can a single line. Names, portraits and the colour of each name are set with the character.')),
     ];
     if (part === 'items') return [
       section('Behind the inventory, close-ups and menus', ...dimRows(t)),

@@ -40,6 +40,7 @@ window.Studio.app = (() => {
         ['Questions (deduction)', add('deduction')],
         ['Logic (an invisible branch)', add('logic')],
         ['Video wall', add('gallery')],
+        ['Panels (split screens, moving boxes)', add('panels')],
       ], r.left, r.bottom + 4);
       e.stopPropagation();
     });

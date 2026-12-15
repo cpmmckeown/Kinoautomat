@@ -109,7 +109,9 @@ window.Studio.graph = (() => {
   function thumbFor(scene) {
     const first = scene.type === 'closeup' && scene.pages.find(p => p.image);
     const tile = scene.type === 'gallery' && !scene.media.file && scene.tiles.find(t => t.video || t.poster);
-    const m = scene.type === 'closeup' ? { type: 'image', file: first ? first.image : '' }
+    const panel = scene.type === 'panels' && !scene.media.file && scene.panels.find(p => p.kind !== 'text' && p.file);
+    const m = panel ? { type: store().isVideoFile(panel.file) ? 'video' : 'image', file: panel.file }
+      : scene.type === 'closeup' ? { type: 'image', file: first ? first.image : '' }
       : tile ? (tile.poster ? { type: 'image', file: tile.poster } : { type: 'video', file: tile.video })
       : scene.media;
     if (!m.file || m.type === 'none') return null;
@@ -205,6 +207,11 @@ window.Studio.graph = (() => {
       } else if (s.type === 'gallery') {
         s.tiles.forEach((t, i) => gotos(t.actions).forEach(a => push(s, a.target, 'choice', t.label || `video ${i + 1}`)));
         s.choices.forEach(c => push(s, c.target, 'choice', c.label || '…'));
+      } else if (s.type === 'panels') {
+        s.panels.forEach(p => gotos(p.actions).forEach(a => push(s, a.target, 'choice', p.name || 'panel')));
+        s.moments.forEach((m, i) => gotos(m.actions).forEach(a => push(s, a.target, 'end', m.name || `moment ${i + 1}`)));
+        s.choices.forEach(c => push(s, c.target, 'choice', c.label || '…'));
+        if (s.timer.enabled) push(s, s.timer.target, 'timer', `after ${s.timer.seconds}s`);
       } else if (s.type === 'hotspots') {
         s.hotspots.forEach(h => gotos(h.actions).forEach(a => push(s, a.target, 'choice', h.name || 'hotspot')));
       } else {
@@ -373,6 +380,7 @@ window.Studio.graph = (() => {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const hint = s.type === 'closeup' ? (s.pages.some(p => p.image) ? '…' : 'No picture yet')
+        : s.type === 'panels' ? 'Nothing in the panels yet'
         : s.media.type === 'none' ? 'No picture' : s.media.file ? '…'
         : s.type === 'hotspots' ? 'No background yet' : s.type === 'puzzle' ? 'No board yet' : `No ${s.media.type} yet`;
       ctx.fillText(hint, s.x + NODE_W / 2, s.y + THUMB_H / 2);
@@ -393,6 +401,7 @@ window.Studio.graph = (() => {
     if (s.type === 'puzzle')   badge(s.x + 8, s.y + THUMB_H - 26, 'PUZZLE', 'rgba(20,20,24,0.85)', C.text);
     if (s.type === 'deduction') badge(s.x + 8, s.y + THUMB_H - 26, 'QUESTIONS', 'rgba(20,20,24,0.85)', C.text);
     if (s.type === 'gallery')  badge(s.x + 8, s.y + THUMB_H - 26, 'VIDEO WALL', 'rgba(20,20,24,0.85)', C.text);
+    if (s.type === 'panels')   badge(s.x + 8, s.y + THUMB_H - 26, 'PANELS', 'rgba(20,20,24,0.85)', C.text);
     if (s.type === 'logic')    badge(s.x + 8, s.y + THUMB_H - 26, 'LOGIC', 'rgba(20,20,24,0.85)', C.logic);
     if (st.problems(s).length) {
       ctx.fillStyle = C.warn;
@@ -669,7 +678,7 @@ window.Studio.graph = (() => {
     const items = [];
     if (node) {
       store().select(node.id);
-      if (store().hasStage(node)) items.push([node.type === 'puzzle' ? 'Arrange this puzzle' : 'Arrange this scene', () => store().setView('stage', node.id)]);
+      if (store().hasStage(node)) items.push([node.type === 'puzzle' ? 'Arrange this puzzle' : node.type === 'panels' ? 'Arrange these panels' : 'Arrange this scene', () => store().setView('stage', node.id)]);
       if (store().game.startScene !== node.id) {
         items.push(['Make this the start scene', () => { store().game.startScene = node.id; store().commit('structure'); }]);
       }
@@ -683,6 +692,7 @@ window.Studio.graph = (() => {
       items.push(['New questions scene here', () => newSceneAt(p.x - NODE_W / 2, p.y - NODE_H / 2, 'deduction')]);
       items.push(['New logic scene here', () => newSceneAt(p.x - NODE_W / 2, p.y - NODE_H / 2, 'logic')]);
       items.push(['New video wall here', () => newSceneAt(p.x - NODE_W / 2, p.y - NODE_H / 2, 'gallery')]);
+      items.push(['New panels scene here', () => newSceneAt(p.x - NODE_W / 2, p.y - NODE_H / 2, 'panels')]);
       items.push(['Fit everything in view', fit]);
     }
     showMenu(items, e.clientX, e.clientY);
@@ -735,6 +745,12 @@ window.Studio.graph = (() => {
       media.filter(m => m.kind === 'video').forEach(m => onto.tiles.push({ id: st.uid('tile'), label: m.name, video: m.file, poster: '',
         from: 0, cols: 1, rows: 1, condition: null, actions: [] }));
       st.select(onto.id);
+    } else if (onto && onto.type === 'panels') {   // into the empty panels first, then new ones
+      st.select(onto.id);
+      media.forEach(m => {
+        const p = onto.panels.find(x => x.kind !== 'text' && !x.file) || st.addPanel(onto, 'media', m.name);
+        p.file = m.file;
+      });
     } else if (onto && onto.type === 'puzzle') {   // a picture becomes the board
       const pic = media.find(m => m.kind === 'image');
       if (pic) { onto.media.type = 'image'; onto.media.file = pic.file; }

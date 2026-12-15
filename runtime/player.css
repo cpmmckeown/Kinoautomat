@@ -508,3 +508,129 @@
 .fmv-subs.outline span {
   text-shadow: 0 0 4px #000, 0 0 4px #000, 2px 2px 2px #000, -2px -2px 2px #000, 2px -2px 2px #000, -2px 2px 2px #000;
 }
+
+/* ── Conversations: a portrait beside a box of typed-out text ── */
+.fmv-talk { position: absolute; inset: 0; display: none; cursor: pointer; user-select: none; z-index: 9; }
+.fmv-talk.on { display: block; }
+.fmv-talk-box {
+  --edge: var(--fmv-talk-edge, 70px);
+  position: absolute;
+  display: flex;
+  align-items: stretch;
+  gap: 20px;
+  width: min(var(--fmv-talk-width, 1300px), calc(100% - 2 * var(--edge)));
+  bottom: var(--edge);
+  left: 50%;
+  translate: -50% 0;
+  animation: fmv-talk-in 0.3s cubic-bezier(.22,.61,.36,1) both;
+}
+.fmv-talk-box.flip { flex-direction: row-reverse; }
+.fmv-talk-box.at-top, .fmv-talk-box.at-top-left, .fmv-talk-box.at-top-right { top: var(--edge); bottom: auto; }
+.fmv-talk-box.at-middle, .fmv-talk-box.at-left, .fmv-talk-box.at-right { top: 50%; bottom: auto; translate: -50% -50%; }
+.fmv-talk-box.at-left, .fmv-talk-box.at-top-left, .fmv-talk-box.at-bottom-left { left: var(--edge); translate: 0 0; }
+.fmv-talk-box.at-right, .fmv-talk-box.at-top-right, .fmv-talk-box.at-bottom-right { left: auto; right: var(--edge); translate: 0 0; }
+.fmv-talk-box.at-left, .fmv-talk-box.at-right { translate: 0 -50%; }
+@keyframes fmv-talk-in { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+.fmv-talk-pic, .fmv-talk-panel {
+  box-sizing: border-box;
+  background: var(--fmv-talk-bg, rgba(0,0,0,0.8));
+  border: var(--fmv-talk-border, 0 solid #fff);
+  border-radius: var(--fmv-talk-radius, 12px);
+}
+.fmv-talk-pic {
+  display: none;
+  flex: none;
+  align-self: flex-end;
+  width: var(--fmv-talk-pic, 240px);
+  height: calc(var(--fmv-talk-pic, 240px) * 1.2);
+  object-fit: cover;
+  object-position: top;
+}
+.fmv-talk-box.pictured .fmv-talk-pic { display: block; }
+.fmv-talk-panel {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: calc(var(--fmv-talk-size, 38px) * 4.5);
+  padding: 26px 64px 30px 34px;
+  font-size: var(--fmv-talk-size, 38px);
+  line-height: 1.4;
+  color: var(--fmv-talk-color, #fff);
+}
+.fmv-talk-name { display: none; margin-bottom: 8px; font-size: 0.8em; font-weight: 700; letter-spacing: 0.03em; }
+.fmv-talk-box.named .fmv-talk-name { display: block; }
+.fmv-talk-text { white-space: pre-line; overflow-wrap: anywhere; }
+.fmv-talk-rest { visibility: hidden; }
+.fmv-talk-more {
+  position: absolute;
+  right: 26px;
+  bottom: 24px;
+  border: 12px solid transparent;
+  border-top: 16px solid currentColor;
+  border-bottom: 0;
+  opacity: 0;
+}
+.fmv-talk-box.typed .fmv-talk-more { animation: fmv-talk-more 1.1s ease-in-out infinite; }
+@keyframes fmv-talk-more { 0%, 100% { opacity: 0.9; } 50% { opacity: 0.25; } }
+.fmv-talk-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* ── Panels: boxes of video, pictures and words that move from moment to moment ── */
+.fmv-panel {
+  position: absolute;
+  display: block;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  font: inherit;
+  color: #fff;
+  transition-property: left, top, width, height, border-radius, opacity, transform, box-shadow;
+  transition-duration: var(--p-ms, 800ms), var(--p-ms, 800ms), var(--p-ms, 800ms), var(--p-ms, 800ms), var(--p-ms, 800ms), var(--p-ms, 800ms), var(--p-ms, 800ms), 200ms;
+  transition-timing-function: cubic-bezier(.45,.05,.2,1);
+}
+.fmv-panel.off { opacity: 0; pointer-events: none; visibility: hidden; transition-property: opacity, transform, visibility; transition-duration: var(--p-ms, 800ms); }
+.fmv-panel.off[data-enter="grow"]  { transform: scale(0.8); }
+.fmv-panel.off[data-enter="left"]  { transform: translateX(-1920px); opacity: 1; }
+.fmv-panel.off[data-enter="right"] { transform: translateX(1920px); opacity: 1; }
+.fmv-panel.off[data-enter="up"]    { transform: translateY(-1080px); opacity: 1; }
+.fmv-panel.off[data-enter="down"]  { transform: translateY(1080px); opacity: 1; }
+.fmv-panel.clicks { cursor: pointer; }
+.fmv-panel.clicks:hover, .fmv-panel.clicks:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--fmv-glow, #ffee88), 0 0 calc(var(--fmv-glow-size, 6px) * 3) var(--fmv-glow, #ffee88);
+}
+.fmv-panel-media { display: block; width: 100%; height: 100%; object-fit: cover; }
+.fmv-panel-text {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 0.35em 0.6em;
+  line-height: 1.3;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+/* Slow movement inside a panel: along a picture wider or taller than its panel, and a little past its edges otherwise */
+.fmv-panel-media.drift { animation: fmv-drift-across var(--p-drift, 20s) ease-in-out infinite alternate; }
+.fmv-panel-media.drift.down { animation-name: fmv-drift-down; }
+.fmv-panel-media.drift.in   { animation-name: fmv-drift-in; }
+@keyframes fmv-drift-across { from { object-position: 0% 50%; transform: scale(1.15) translateX(6%); } to { object-position: 100% 50%; transform: scale(1.15) translateX(-6%); } }
+@keyframes fmv-drift-down   { from { object-position: 50% 0%; transform: scale(1.15) translateY(6%); } to { object-position: 50% 100%; transform: scale(1.15) translateY(-6%); } }
+@keyframes fmv-drift-in     { from { transform: scale(1); } to { transform: scale(1.3); } }
+@media (prefers-reduced-motion: reduce) { .fmv-panel-media.drift { animation: none; } }
+/* A click will move things on */
+.fmv-hotspots.next { cursor: pointer; }
+.fmv-hotspots.next::after {
+  content: '';
+  position: absolute;
+  right: 44px;
+  bottom: 40px;
+  z-index: 999;
+  border: 14px solid transparent;
+  border-top: 19px solid #fff;
+  border-bottom: 0;
+  filter: drop-shadow(0 1px 3px #000);
+  pointer-events: none;
+  animation: fmv-talk-more 1.1s ease-in-out infinite;
+}

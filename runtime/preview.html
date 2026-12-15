@@ -37,7 +37,9 @@
     } else if (!player) {
       return;
     } else if (m.type === 'start') {
-      player.start(m.sceneId);
+      player.start(m.sceneId, m.moment);
+    } else if (m.type === 'moment') {
+      player.showMoment(m.index, m.sceneId);   // the stage: hold a panels scene at the moment being arranged
     } else if (m.type === 'mute') {
       player.setMuted(m.muted);
     } else if (m.type === 'showcase') {

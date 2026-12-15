@@ -59,7 +59,7 @@ Then open Kinoautomat normally.
 
 ## A sample game
 
-[The Last Keeper](https://kinoautomat.app/#demo) is a short lighthouse mystery that uses all seven scene types. The download has a version to play in a browser, and the project to open in Kinoautomat and take apart.
+[The Last Keeper](https://kinoautomat.app/#demo) is a short lighthouse mystery that uses seven of the eight scene types (all but panels). The download has a version to play in a browser, and the project to open in Kinoautomat and take apart.
 
 ## Running it from the code
 
@@ -114,7 +114,7 @@ editor/
   css/editor.css
   js/store.js      The open project: data model, undo history, autosave
   js/graph.js      The story map (canvas)
-  js/stage.js      Arranging a point-and-click scene's hotspots
+  js/stage.js      Arranging a point-and-click scene's hotspots, a puzzle's slots or a panels scene's moments
   js/inspector.js  The form for the selected scene / project settings
   js/preview.js    Keeps the preview iframe in step with the store
   js/look.js       The Look workspace: fonts, colours and sizes of the game's interface
@@ -131,7 +131,7 @@ Each scene type is three things:
 2. **Renderer** — how it plays, in `runtime/player.js`
 3. **Form** — how it's edited, in `editor/js/inspector.js`
 
-Seven types so far:
+Eight types so far:
 
 - `video`: a video or image with choices, an optional countdown, music and variables. Choices can act straight away or wait for the clip to finish.
 - `closeup`: a picture (or several, for things that open or turn over) looked at closely, with an optional magnifying glass. It opens over the scene the player is in rather than replacing it.
@@ -140,8 +140,25 @@ Seven types so far:
 - `gallery` (shown as "Video wall"): several clips at once, as a centred menu of tiles or a grid filling the screen (tiles can span cells). Tiles sit dimmed until pointed at, then light up, zoom and play; clicking one runs its actions.
 - `hotspots`: a point-and-click scene. A background with hotspots (pictures, short videos or invisible areas) laid over it, arranged on the stage (`editor/js/stage.js`). A video hotspot plays silently, looping or once. Ticking "Just scenery" makes a hotspot part of the background (a spinning fan): no glow, and clicks pass through it. Hover glows follow a picture's see-through edges, so animated WebP, GIF and .webm with a see-through background glow round their shape; an .mp4 can't be see-through, so it can have an outline picture that fades in, glowing, instead.
 - `puzzle`: a board with slots that items go in. Like a close-up, it opens over the scene the player is in. The player picks a piece from their inventory and clicks its slot; clicking a filled slot takes it back. When every slot holds its item it's solved, and its "when solved" actions run once. If "the order matters", the slots must be filled first to last: pieces put in later are drawn on top, and each slot can have a full-size "in place" picture, so overlapping pieces (sticks across a pentagram) look right. Slots are arranged on the stage like hotspots, and are kept in the scene's `hotspots` list. Placed pieces are saved with the game.
+- `panels`: several boxes of video, pictures and words over a background, for split screens, picture in picture and moving layouts. The boxes are `scene.panels`; `scene.moments` say where each one is, one moment after another, and panels glide between them (or fade, grow or slide in and out). A moment comes after some seconds, on a click, when a panel's video ends, when a conversation is over, or when something becomes true, and runs its own actions as it arrives: start a conversation, play a sound, go to a scene, jump to another moment. Panels can be clicked too. Moments are arranged one at a time on the stage, by hand or from a ready-made layout, and panels snap to the screen and each other. Videos that appear together wait for each other and start together, but aren't kept locked frame for frame after that. Choices appear at the last moment.
 
-Things happen through **actions** (go to a scene, give or take an item, show a message, change a variable, play a sound, show a close-up's next picture, and "if… otherwise…" which holds two more lists of actions) and are gated by **conditions** (a variable's value, or whether an item is carried or has been picked up). Both are plain data in `game.json`; the shapes are documented in `editor/js/store.js`.
+Things happen through **actions** (go to a scene, give or take an item, show a message, have a conversation, change a variable, play a sound, show a close-up's next picture, and "if… otherwise…" which holds two more lists of actions) and are gated by **conditions** (a variable's value, or whether an item is carried or has been picked up). Both are plain data in `game.json`; the shapes are documented in `editor/js/store.js`.
+
+## Conversations
+
+People can talk over a video or point-and-click scene (**Conversation**, in the scene's form), or when something is clicked, used or solved (the action **Have a conversation**). Each character has a name, a portrait, a colour for their name and a usual place for their box; a single line can have its own portrait, recorded voice, place or condition. Conversations can be written line by line, or as a script that can be pasted in:
+
+```
+Anna: Did you hear that?
+Ben: Hear what?
+The lights go out.
+```
+
+A line with no name is the narrator's. Names it hasn't met become new characters.
+
+The player clicks (or presses Space or Enter) to finish the line being typed, then to move on. A scene's choices, and going on to another scene when its video ends, wait until the conversation is over. So do any actions listed after "Have a conversation". How the box looks, and how fast words are typed, is under Look.
+
+In `game.json`, the people are in `game.characters`, a scene's own conversation is `scene.dialogue`, and an action's lines are in `action.lines`.
 
 ## Roadmap
 
@@ -151,6 +168,16 @@ Things happen through **actions** (go to a scene, give or take an item, show a m
 4. ✅ Questions (deduction) scenes, logic scenes, "if… otherwise…" actions
 5. Classroom guard rails: ✅ project check, templates
 6. Puzzles: ✅ slots, order, overlapping pieces (stage 1) · jigsaw grid that cuts a picture into pieces, rotating pieces, drag to move, easy/hard (stage 2) · sounds and a glow when solved (stage 3)
+7. Scenes made of several moving parts:
+   - ✅ Characters and conversations (stage 1)
+   - ✅ Panels scenes: split screens and boxes that move from moment to moment (stage 2)
+   - a frame that stays on screen from scene to scene (stage 3), planned like this:
+     - It's made once, in a Frame tab in Look, from pieces arranged like panels: words, pictures and the inventory button. Words can be fixed, show the scene's name (a new, optional "name players see"), or show a variable.
+     - It's on in every scene unless switched off there. A scene can reword or hide a piece, or add its own; only those differences are saved, so changes in Look still reach every scene.
+     - It sits over the scene and its fades, so it stays put between scenes (or can fade with them), and under conversations, choices and menus. Clicks pass through everything but the inventory button.
+     - The inventory button moves into the frame and can go anywhere. It keeps its own on/off in each scene, and can be switched on in any type of scene. Existing games keep it where it is now.
+     - Later: the scene shrinking into a window drawn in the frame (hotspots included), more than one frame per game, and more clickable pieces such as a map or notebook.
+   - custom scene types written in code, if people still hit limits (stage 4)
 
 ## Subtitles
 
@@ -158,7 +185,7 @@ Each video scene can take an `.srt` or `.vtt` file (under On screen, or drop it 
 
 ## The look of a game
 
-**Look** (top bar) opens a workspace over the map. On the left, the real player shows one part of the interface at a time (choices and the countdown, questions, messages, the inventory, close-ups, the menu, subtitles), with example text over a still from the game; on the right are that part's settings. Start from a ready-made look (Clean documentary, Noir, Retro pixel, Parchment, Neon) or change anything by hand: fonts, colours, see-through, borders, shadows, roundness, sizes and positions. It's all stored in `game.theme`, and undo works as everywhere else.
+**Look** (top bar) opens a workspace over the map. On the left, the real player shows one part of the interface at a time (choices and the countdown, questions, messages, conversations, the inventory, close-ups, the menu, subtitles), with example text over a still from the game; on the right are that part's settings. Start from a ready-made look (Clean documentary, Noir, Retro pixel, Parchment, Neon) or change anything by hand: fonts, colours, see-through, borders, shadows, roundness, sizes and positions. It's all stored in `game.theme`, and undo works as everywhere else.
 
 Under the hood it's plain CSS: `runtime/player.css` styles everything, and each setting is a CSS variable (`--fmv-btn-radius`, `--fmv-say-bg` and so on) that `player.js` sets from the theme.
 

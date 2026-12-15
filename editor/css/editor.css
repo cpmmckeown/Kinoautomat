@@ -384,3 +384,46 @@ body.dragging iframe { pointer-events: none; }
 .look-preview iframe { flex: 1; border: 0; border-radius: var(--radius); background: #000; box-shadow: 0 20px 60px rgba(0,0,0,0.5); }
 .look-panel { width: 380px; flex: none; overflow-y: auto; padding: 14px 14px 40px; border-left: 1px solid var(--line); background: var(--panel); }
 .look-panel select { width: 100%; }
+
+/* ── Conversations ── */
+textarea {
+  width: 100%;
+  padding: 6px 8px;
+  background: var(--field);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font: inherit;
+  resize: none;
+  overflow: hidden;
+  user-select: text;
+}
+textarea:focus { outline: none; border-color: var(--accent); }
+textarea.script { min-height: 180px; max-height: 460px; overflow: auto; line-height: 1.6; }
+.card.line { border-left-color: var(--accent); }
+.card.action .card.line, .card.action .card.item { background: var(--panel); }
+.line-foot { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.line-foot .cond { flex: 1 0 100%; }
+details.cast > summary { cursor: pointer; color: var(--muted); padding: 2px 0; }
+details.cast > summary:hover { color: var(--text); }
+details.cast[open] { display: flex; flex-direction: column; gap: 8px; }
+
+/* ── Panels: the bar of moments, and panels on the stage ── */
+.moment-bar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--panel); flex: none; }
+.moment-bar[hidden] { display: none; }
+.moment-bar select { width: 170px; flex: none; }
+.moment-bar > button { flex: none; }
+.moment-list { display: flex; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; }
+.moment-list button { flex: none; width: auto; white-space: pre; }
+.moment-list button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.hs.panel .panel-in { position: absolute; inset: 0; box-sizing: border-box; overflow: hidden; pointer-events: none; }
+.hs.panel .panel-in img, .hs.panel .panel-in video { display: block; width: 100%; height: 100%; }
+.panel-in.words { display: flex; flex-direction: column; padding: 0.35em 0.6em; line-height: 1.3; white-space: pre-line; overflow-wrap: anywhere; }
+.panel-in.empty { justify-content: center; text-align: center; color: var(--muted); font-size: 34px; }
+.card.moment { border-left-color: var(--choice); }
+.card.moment.open { border-left-color: var(--accent); }
+.card.moment .card.action { background: var(--panel); }
+.hs.panel .hs-name { top: 0; bottom: auto; }   /* inside, so it can be read on a panel at the top of the screen */
+.hs.panel.area:not(.selected):not(:hover) .hs-name { display: none; }
+.hs.grip { pointer-events: none; }
+.hs.grip .hs-handle { pointer-events: auto; }
